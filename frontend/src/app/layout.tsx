@@ -26,6 +26,13 @@ export const metadata: Metadata = {
   title: "EvalForge — Signal & LLM Chaos Studio",
   description:
     "Editorial fault-injection, Kalman DSP, OpenRouter LLM evaluation, and 3D diff inspection studio.",
+  icons: {
+    icon: [
+      { url: "/icon.svg", type: "image/svg+xml" },
+      { url: "/favicon.ico", sizes: "16x16 32x32" },
+    ],
+    shortcut: "/favicon.ico",
+  },
 };
 
 export default function RootLayout({
