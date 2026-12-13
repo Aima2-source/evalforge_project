@@ -37,11 +37,20 @@ function formatPct(value: number): string {
   return `${(value * 100).toFixed(1)}%`;
 }
 
+function scoreToGrade(acc: number, surv: number, gateOk = true): "A" | "B" | "C" | "F" {
+  if (acc >= 0.9 && surv >= 0.9 && gateOk) return "A";
+  if (acc >= 0.75 && surv >= 0.8 && gateOk) return "B";
+  if (acc >= 0.6 && surv >= 0.6) return "C";
+  return "F";
+}
+
 function computeRunRank(
   bundle: DiffEvaluationBundle,
   ciThresholds: CIGateRequest
 ): {
   grade: "A" | "B" | "C" | "F";
+  rawGrade: "A" | "B" | "C" | "F";
+  upgradeBadge: string | null;
   label: string;
   passingPipelines: number;
   totalPipelines: number;
@@ -70,19 +79,42 @@ function computeRunRank(
   const surv = rec?.fault_survival_rate ?? 0;
   const gateOk = bundle.ciGate ? bundle.ciGate.passed : true;
 
-  let grade: "A" | "B" | "C" | "F" = "F";
-  let label = "Critical Degradation";
+  let grade: "A" | "B" | "C" | "F" = scoreToGrade(acc, surv, gateOk || passingPipelines > 0);
+  if (acc >= 0.9 && surv >= 0.9 && gateOk) grade = "A";
+  const label =
+    grade === "A"
+      ? "Resilient Under Faults"
+      : grade === "B"
+        ? "Acceptable With Guardrails"
+        : grade === "C"
+          ? "Partial Fault Drift"
+          : "Critical Degradation";
 
-  if (acc >= 0.9 && surv >= 0.9 && gateOk) {
-    grade = "A";
-    label = "Resilient Under Faults";
-  } else if (acc >= 0.75 && surv >= 0.8 && (gateOk || passingPipelines > 0)) {
-    grade = "B";
-    label = "Acceptable With Guardrails";
-  } else if (acc >= 0.6 && surv >= 0.6) {
-    grade = "C";
-    label = "Partial Fault Drift";
-  }
+  // Compare against raw-threshold-baseline (or lowest pipeline) to highlight F -> A upgrade
+  const rawBaselineMetric =
+    metrics.find((m) => m.candidate_id === "raw-threshold-baseline") ??
+    metrics.reduce(
+      (worst, cur) =>
+        cur.accuracy + cur.fault_survival_rate <
+        worst.accuracy + worst.fault_survival_rate
+          ? cur
+          : worst,
+      metrics[0]
+    );
+  const rawGrade = rawBaselineMetric
+    ? scoreToGrade(
+        rawBaselineMetric.accuracy,
+        rawBaselineMetric.fault_survival_rate,
+        rawBaselineMetric.accuracy >= ciThresholds.min_accuracy &&
+          rawBaselineMetric.fault_survival_rate >= ciThresholds.min_fault_survival_rate
+      )
+    : grade;
+
+  const rankOrder = { F: 0, C: 1, B: 2, A: 3 } as const;
+  const upgradeBadge =
+    rankOrder[grade] > rankOrder[rawGrade]
+      ? `${rawGrade} → ${grade} RESILIENCE UPGRADE`
+      : null;
 
   const scoreRatio = Math.max(
     0.05,
@@ -91,6 +123,8 @@ function computeRunRank(
 
   return {
     grade,
+    rawGrade,
+    upgradeBadge,
     label,
     passingPipelines,
     totalPipelines,
@@ -188,7 +222,7 @@ function ObsidianDiffCard({
   if (!prediction) {
     return (
       <div
-        className={`${tiltClass} border border-[#2C2825] bg-[#141312] p-4 text-[#F5F1EB]`}
+        className={`${tiltClass} border border-[#2F2B28] bg-[#181615] p-4 text-[#F5F1EB]`}
       >
         <div className="mb-2 font-mono text-[11px] font-semibold uppercase tracking-wider text-[#A8A29E]">
           {title}
@@ -217,23 +251,23 @@ function ObsidianDiffCard({
 
   return (
     <div
-      className={`${tiltClass} border p-4 text-[#F5F1EB] shadow-[0_12px_28px_-14px_rgba(20,19,18,0.45)] ${
+      className={`${tiltClass} border p-4 text-[#F5F1EB] shadow-[0_14px_30px_-14px_rgba(24,22,21,0.55)] ${
         isFailed
-          ? "border-[#7F1D1D] bg-[#141312]"
+          ? "border-[#6E261C] bg-[#181615]"
           : variant === "faulted"
-            ? "border-[#78350F] bg-[#141312]"
-            : "border-[#1E4D3B] bg-[#141312]"
+            ? "border-[#B45309] bg-[#181615]"
+            : "border-[#1E4D3B] bg-[#181615]"
       }`}
     >
-      <div className="mb-3 flex items-center justify-between border-b border-[#2C2825] pb-2">
+      <div className="mb-3 flex items-center justify-between border-b border-[#2F2B28] pb-2">
         <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[#F5F1EB]">
           {title}
         </span>
         <span
           className={`border px-2 py-0.5 font-mono text-[10px] font-semibold ${
             prediction.survived_fault
-              ? "border-[#1E4D3B] bg-[#1E4D3B]/40 text-[#86EFAC]"
-              : "border-[#991B1B] bg-[#991B1B]/35 text-[#FCA5A5]"
+              ? "border-[#1E4D3B] bg-[#1E4D3B]/45 text-[#86EFAC]"
+              : "border-[#6E261C] bg-[#6E261C]/50 text-[#FCA5A5]"
           }`}
         >
           {prediction.survived_fault ? "+ SURVIVED" : "- FAILED"}
@@ -241,18 +275,18 @@ function ObsidianDiffCard({
       </div>
 
       {/* Tactile Git-Style Diff Lines */}
-      <div className="mb-3 space-y-1 border border-[#2C2825] bg-[#0D0C0B] p-2.5 font-mono text-[11px]">
+      <div className="mb-3 space-y-1 border border-[#2F2B28] bg-[#100F0E] p-2.5 font-mono text-[11px]">
         {variant === "faulted" && baselinePrediction && labelChanged && (
-          <div className="bg-[#991B1B]/25 px-2 py-0.5 text-[#FCA5A5] line-through">
-            - label: {baselinePrediction.predicted_label} (
+          <div className="bg-[#6E261C]/40 px-2 py-0.5 text-[#FCA5A5] line-through">
+            - baseline_label: {baselinePrediction.predicted_label} (
             {baselinePrediction.predicted_value?.toFixed(3) ?? "null"} mV)
           </div>
         )}
         <div
           className={`px-2 py-0.5 ${
             isFailed
-              ? "bg-[#991B1B]/25 text-[#FCA5A5] line-through"
-              : "bg-[#1E4D3B]/35 text-[#86EFAC]"
+              ? "bg-[#6E261C]/40 text-[#FCA5A5] line-through"
+              : "bg-[#1E4D3B]/45 text-[#86EFAC]"
           }`}
         >
           {isFailed ? "- " : "+ "}
@@ -261,7 +295,7 @@ function ObsidianDiffCard({
             ? `${prediction.predicted_value.toFixed(4)} mV`
             : "null"}
           {valueDelta !== null && (
-            <span className="ml-2 text-[10px] text-[#FBBF24]">
+            <span className="ml-2 text-[10px] text-[#D99B26]">
               (Δ {valueDelta >= 0 ? "+" : ""}
               {valueDelta.toFixed(3)})
             </span>
@@ -275,12 +309,12 @@ function ObsidianDiffCard({
       </div>
 
       {prediction.error && (
-        <div className="mb-3 border border-[#7F1D1D] bg-[#991B1B]/20 px-2.5 py-1.5 font-mono text-[11px] text-[#FCA5A5]">
+        <div className="mb-3 border border-[#6E261C] bg-[#6E261C]/25 px-2.5 py-1.5 font-mono text-[11px] text-[#FCA5A5]">
           - error: {prediction.error}
         </div>
       )}
 
-      <div className="border-t border-[#2C2825] pt-2.5">
+      <div className="border-t border-[#2F2B28] pt-2.5">
         <div className="mb-2 font-mono text-[10px] uppercase tracking-wider text-[#A8A29E]">
           Stage Waterfall ({prediction.mode})
         </div>
@@ -338,8 +372,8 @@ function InlineDiffView({
   ];
 
   return (
-    <div className="border border-[#2C2825] bg-[#141312] p-4 font-mono text-xs text-[#F5F1EB]">
-      <div className="mb-2.5 flex items-center justify-between border-b border-[#2C2825] pb-2 text-[11px] uppercase tracking-wider text-[#A8A29E]">
+    <div className="border border-[#2F2B28] bg-[#181615] p-4 font-mono text-xs text-[#F5F1EB]">
+      <div className="mb-2.5 flex items-center justify-between border-b border-[#2F2B28] pb-2 text-[11px] uppercase tracking-wider text-[#A8A29E]">
         <span>Unified Inline Signal & Assertion Diff · {faultPred.sample_id}</span>
         <span>{faultPred.mode}</span>
       </div>
@@ -347,24 +381,24 @@ function InlineDiffView({
         {rows.map((row) => (
           <div
             key={row.field}
-            className="border border-[#2C2825] bg-[#0D0C0B] p-2"
+            className="border border-[#2F2B28] bg-[#100F0E] p-2"
           >
             <div className="mb-1 text-[10px] uppercase text-[#A8A29E]">
               {row.field}
             </div>
             {basePred && (row.changed || row.failed) && (
-              <div className="bg-[#991B1B]/25 px-2 py-0.5 text-[#FCA5A5] line-through">
+              <div className="bg-[#6E261C]/40 px-2 py-0.5 text-[#FCA5A5] line-through">
                 - baseline: {row.baseVal}
               </div>
             )}
             <div
               className={`px-2 py-0.5 ${
                 row.failed
-                  ? "bg-[#991B1B]/25 text-[#FCA5A5]"
-                  : "bg-[#1E4D3B]/35 text-[#86EFAC]"
+                  ? "bg-[#6E261C]/40 text-[#FCA5A5] line-through"
+                  : "bg-[#1E4D3B]/45 text-[#86EFAC]"
               }`}
             >
-              + faulted: {row.faultVal}
+              {row.failed ? "- " : "+ "}faulted: {row.faultVal}
               {!row.changed && basePred && (
                 <span className="ml-2 text-[10px] text-[#A8A29E]">
                   (held from baseline {row.baseVal})
@@ -536,7 +570,7 @@ export function DiffInspector({
       className="flex-1 space-y-5 p-4 lg:p-6"
     >
       {/* RANK & GRADE BADGE HEADER */}
-      <section className="border border-[#2C2825] bg-[#141312] p-5 text-[#F5F1EB]">
+      <section className="border border-[#2F2B28] bg-[#181615] p-5 text-[#F5F1EB]">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-4">
             <div
@@ -545,7 +579,7 @@ export function DiffInspector({
               <span className="font-mono text-[9px] uppercase tracking-widest opacity-85">
                 RANK
               </span>
-              <span className="font-display text-4xl font-black leading-none">
+              <span className="font-display text-4xl leading-none">
                 {rank.grade}
               </span>
             </div>
@@ -555,11 +589,16 @@ export function DiffInspector({
                 <span>RUN {faulted.run_id}</span>
                 {baseline && <span>· BASELINE {baseline.run_id}</span>}
                 <span>· SEED {faulted.seed}</span>
+                {rank.upgradeBadge && (
+                  <span className="border border-[#D99B26]/60 bg-[#D99B26]/20 px-1.5 py-0.5 font-semibold text-[#D99B26]">
+                    {rank.upgradeBadge}
+                  </span>
+                )}
               </div>
-              <h2 className="font-display mt-1 text-2xl font-bold tracking-tight text-[#FAF8F5]">
+              <h2 className="font-display mt-1 text-3xl leading-none tracking-tight text-[#FAF8F5]">
                 {rank.label}
               </h2>
-              <p className="mt-1 font-mono text-[11px] text-[#D6D3D1]">
+              <p className="mt-1.5 font-mono text-[11px] text-[#D6D3D1]">
                 {rank.passingPipelines}/{rank.totalPipelines} pipelines met SLA thresholds
                 {rank.totalAssertions > 0
                   ? ` · ${rank.passedAssertions}/${rank.totalAssertions} CI gate assertions passed`
@@ -572,7 +611,7 @@ export function DiffInspector({
             <button
               type="button"
               onClick={() => exportRunAsJson(faulted, baseline, ciGate)}
-              className="inline-flex items-center gap-1 border border-[#2C2825] bg-[#1E1C1A] px-2.5 py-1 font-mono text-[11px] text-[#F5F1EB] hover:border-[#4ADE80]"
+              className="inline-flex items-center gap-1 border border-[#2F2B28] bg-[#221F1D] px-2.5 py-1 font-mono text-[11px] text-[#F5F1EB] hover:border-[#D99B26]"
             >
               <Download className="h-3 w-3" />
               JSON
@@ -580,7 +619,7 @@ export function DiffInspector({
             <button
               type="button"
               onClick={() => exportRunAsMarkdown(faulted, baseline, ciGate)}
-              className="inline-flex items-center gap-1 border border-[#2C2825] bg-[#1E1C1A] px-2.5 py-1 font-mono text-[11px] text-[#F5F1EB] hover:border-[#4ADE80]"
+              className="inline-flex items-center gap-1 border border-[#2F2B28] bg-[#221F1D] px-2.5 py-1 font-mono text-[11px] text-[#F5F1EB] hover:border-[#D99B26]"
             >
               <Download className="h-3 w-3" />
               MD
@@ -588,7 +627,7 @@ export function DiffInspector({
             <button
               type="button"
               onClick={() => exportRunAsCsv(faulted)}
-              className="inline-flex items-center gap-1 border border-[#2C2825] bg-[#1E1C1A] px-2.5 py-1 font-mono text-[11px] text-[#F5F1EB] hover:border-[#4ADE80]"
+              className="inline-flex items-center gap-1 border border-[#2F2B28] bg-[#221F1D] px-2.5 py-1 font-mono text-[11px] text-[#F5F1EB] hover:border-[#D99B26]"
             >
               <Download className="h-3 w-3" />
               CSV
@@ -600,11 +639,11 @@ export function DiffInspector({
         <div className="mt-4">
           <div className="mb-1 flex justify-between font-mono text-[10px] uppercase tracking-wider text-[#A8A29E]">
             <span>Composite Fault Resilience Index</span>
-            <span className="tabular-nums text-[#4ADE80]">
+            <span className="tabular-nums text-[#86EFAC]">
               {Math.round(rank.scoreRatio * 100)} / 100
             </span>
           </div>
-          <div className="h-1.5 w-full overflow-hidden bg-[#2C2825]">
+          <div className="h-1.5 w-full overflow-hidden bg-[#2F2B28]">
             <motion.div
               key={faulted.run_id}
               initial={{ scaleX: 0 }}
@@ -614,7 +653,7 @@ export function DiffInspector({
               className={`h-full w-full ${
                 rank.grade === "A" || rank.grade === "B"
                   ? "bg-[#4ADE80]"
-                  : "bg-[#D97706]"
+                  : "bg-[#D99B26]"
               }`}
             />
           </div>
@@ -904,7 +943,7 @@ export function DiffInspector({
                   onClick={() => setDiffLayout("side")}
                   className={`px-2 py-0.5 ${
                     diffLayout === "side"
-                      ? "bg-[#141312] text-[#FAF8F5]"
+                      ? "bg-[#181615] text-[#FAF8F5]"
                       : "text-[#57534E]"
                   }`}
                 >
@@ -915,7 +954,7 @@ export function DiffInspector({
                   onClick={() => setDiffLayout("inline")}
                   className={`px-2 py-0.5 ${
                     diffLayout === "inline"
-                      ? "bg-[#141312] text-[#FAF8F5]"
+                      ? "bg-[#181615] text-[#FAF8F5]"
                       : "text-[#57534E]"
                   }`}
                 >
@@ -1054,7 +1093,7 @@ export function DiffInspector({
           </button>
         </div>
 
-        <pre className="max-h-72 overflow-auto bg-[#141312] p-3 font-mono text-[11px] leading-relaxed text-[#E7E5E4]">
+        <pre className="max-h-72 overflow-auto bg-[#181615] p-3 font-mono text-[11px] leading-relaxed text-[#E7E5E4]">
           {rawTraceJson}
         </pre>
       </section>

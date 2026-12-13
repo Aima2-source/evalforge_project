@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { motion } from "framer-motion";
 import {
   BookOpen,
   CheckCircle2,
@@ -281,52 +282,20 @@ export function StudentWorkspace({
       {/* LEFT STUDENT LAB STUDIO PANE */}
       <aside className="flex w-full flex-col border-b border-[#DCD4C8] bg-[#FAF8F5] lg:w-[410px] lg:shrink-0 lg:border-b-0 lg:border-r">
         <div className="flex-1 space-y-5 overflow-y-auto p-4">
-          {/* Guided Lab Templates */}
-          <section>
-            <div className="mb-2.5 flex items-center justify-between border-b border-[#DCD4C8] pb-2">
-              <div className="flex items-center gap-2">
-                <BookOpen className="h-4 w-4 text-[#1E4D3B]" />
-                <h2 className="text-xs font-semibold uppercase tracking-wider text-[#1C1917]">
-                  Guided Lab Templates
-                </h2>
-              </div>
-              <span className="font-mono text-[10px] text-[#57534E]">
-                {allLabs.length} labs
+          {/* Active Lab Context Pill */}
+          <section className="border border-[#181615] bg-[#181615] p-3 text-[#FAF8F5]">
+            <div className="flex items-center justify-between font-mono text-[10px] uppercase tracking-wider text-[#D99B26]">
+              <span className="flex items-center gap-1.5">
+                <BookOpen className="h-3.5 w-3.5" />
+                Active Lab · {activeLab.code}
               </span>
+              <span>{allLabs.length} Available</span>
             </div>
-
-            <div className="space-y-1.5">
-              {allLabs.map((lab) => {
-                const selected = lab.id === activeLab.id;
-                return (
-                  <button
-                    key={lab.id}
-                    type="button"
-                    onClick={() => handleSelectLabTemplate(lab)}
-                    className={`w-full border p-2.5 text-left transition-colors ${
-                      selected
-                        ? "border-[#1E4D3B] bg-[#EAF1EE]/65"
-                        : "border-[#DCD4C8] bg-[#F5F1EB]/75 hover:border-[#C6BCB0]"
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-mono text-[10px] font-semibold uppercase text-[#1E4D3B]">
-                        {lab.code}
-                        {lab.source === "teacher" ? " · ASSIGNED" : ""}
-                      </span>
-                      <span className="font-mono text-[10px] text-[#57534E]">
-                        {lab.faults.length} fault{lab.faults.length === 1 ? "" : "s"}
-                      </span>
-                    </div>
-                    <div className="mt-0.5 text-xs font-semibold text-[#1C1917]">
-                      {lab.title}
-                    </div>
-                    <div className="mt-0.5 text-[11px] text-[#57534E]">
-                      {lab.subtitle}
-                    </div>
-                  </button>
-                );
-              })}
+            <div className="font-display mt-1 text-xl leading-tight text-[#FAF8F5]">
+              {activeLab.title}
+            </div>
+            <div className="mt-1 font-mono text-[10px] text-[#A8A29E]">
+              Switch labs anytime in the Bento Grid on the right.
             </div>
           </section>
 
@@ -677,6 +646,73 @@ export function StudentWorkspace({
 
       {/* RIGHT STUDENT LEARNING & DIFF PANE */}
       <main className="flex-1 space-y-5 overflow-y-auto p-4 lg:p-6">
+        {/* Interactive Bento-Box Guided Lab Selector */}
+        <section>
+          <div className="mb-2.5 flex items-center justify-between font-mono text-[10px] uppercase tracking-[0.18em] text-[#57534E]">
+            <span>Bento Lab Modules · Select to Load Parameters & Fault Preset</span>
+            <span>{allLabs.length} Modules</span>
+          </div>
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+            {allLabs.map((lab, index) => {
+              const selected = lab.id === activeLab.id;
+              const palette =
+                lab.source === "teacher"
+                  ? "bg-[#EFE9E0] text-[#1C1917] border-[#C6BCB0]"
+                  : index % 3 === 0
+                    ? "bg-[#1E4D3B] text-[#FAF8F5] border-[#163B2D]"
+                    : index % 3 === 1
+                      ? "bg-[#D99B26] text-[#181615] border-[#B47D19]"
+                      : "bg-[#6E261C] text-[#FAF8F5] border-[#541C14]";
+              const badgeCls =
+                lab.source === "teacher"
+                  ? "bg-[#6E261C] text-[#FAF8F5]"
+                  : index % 3 === 1
+                    ? "bg-[#181615] text-[#FAF8F5]"
+                    : "bg-[#FAF8F5] text-[#181615]";
+
+              return (
+                <motion.button
+                  key={lab.id}
+                  type="button"
+                  whileHover={{ y: -3, scale: 1.01 }}
+                  whileTap={{ scale: 0.985 }}
+                  transition={{ type: "spring", stiffness: 380, damping: 24 }}
+                  onClick={() => handleSelectLabTemplate(lab)}
+                  className={`${palette} flex flex-col justify-between border p-4 text-left transition-shadow ${
+                    selected
+                      ? "ring-2 ring-[#181615] ring-offset-2 ring-offset-[#F5F1EB]"
+                      : ""
+                  }`}
+                >
+                  <div>
+                    <div className="mb-2.5 flex items-center justify-between gap-2">
+                      <span
+                        className={`${badgeCls} px-2 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wider`}
+                      >
+                        {lab.code}
+                        {lab.source === "teacher" ? " · ASSIGNED" : ""}
+                      </span>
+                      <span className="font-mono text-[10px] opacity-85">
+                        {lab.faults.length} fault{lab.faults.length === 1 ? "" : "s"}
+                      </span>
+                    </div>
+                    <h3 className="font-display text-2xl leading-tight">
+                      {lab.title}
+                    </h3>
+                    <p className="mt-1 text-[11px] leading-snug opacity-85">
+                      {lab.subtitle}
+                    </p>
+                  </div>
+
+                  <div className="mt-3 border-t border-current/20 pt-2 font-mono text-[10px] uppercase tracking-wider">
+                    {selected ? "● Active Lab" : "Load Lab →"}
+                  </div>
+                </motion.button>
+              );
+            })}
+          </div>
+        </section>
+
         {/* Lab Header & Export Bar */}
         <section className="border border-[#DCD4C8] bg-[#FAF8F5] p-4">
           <div className="flex flex-wrap items-start justify-between gap-3">
@@ -694,7 +730,7 @@ export function StudentWorkspace({
                   </span>
                 )}
               </div>
-              <h1 className="mt-1.5 text-lg font-semibold text-[#1C1917]">
+              <h1 className="font-display mt-1.5 text-2xl leading-tight text-[#1C1917]">
                 {activeLab.title}
               </h1>
               <p className="mt-1 max-w-3xl text-xs leading-relaxed text-[#57534E]">

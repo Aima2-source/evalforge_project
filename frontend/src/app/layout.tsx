@@ -1,15 +1,16 @@
 import type { Metadata } from "next";
-import { Inter, JetBrains_Mono, Playfair_Display } from "next/font/google";
+import { Instrument_Serif, JetBrains_Mono, Plus_Jakarta_Sans } from "next/font/google";
 import "./globals.css";
 
-const playfairDisplay = Playfair_Display({
+const instrumentSerif = Instrument_Serif({
   subsets: ["latin"],
+  weight: "400",
   style: ["normal", "italic"],
   variable: "--font-display",
   display: "swap",
 });
 
-const inter = Inter({
+const plusJakartaSans = Plus_Jakarta_Sans({
   subsets: ["latin"],
   variable: "--font-sans",
   display: "swap",
@@ -22,9 +23,9 @@ const jetbrainsMono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "EvalForge — Editorial Fault Injection & Pipeline Studio",
+  title: "EvalForge — Signal & LLM Chaos Studio",
   description:
-    "Deterministic fault-injection, OpenRouter model comparison, kinetic diff inspection, and Pareto benchmarking studio.",
+    "Editorial fault-injection, Kalman DSP, OpenRouter LLM evaluation, and 3D diff inspection studio.",
 };
 
 export default function RootLayout({
@@ -35,9 +36,9 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      className={`${playfairDisplay.variable} ${inter.variable} ${jetbrainsMono.variable}`}
+      className={`${instrumentSerif.variable} ${plusJakartaSans.variable} ${jetbrainsMono.variable}`}
     >
-      <body className="min-h-screen bg-[#F5F1EB] font-sans text-[#1C1917] antialiased selection:bg-[#1E4D3B]/15 selection:text-[#1C1917]">
+      <body className="min-h-screen bg-[#F5F1EB] font-sans text-[#1C1917] antialiased selection:bg-[#6E261C]/15 selection:text-[#1C1917]">
         {children}
       </body>
     </html>

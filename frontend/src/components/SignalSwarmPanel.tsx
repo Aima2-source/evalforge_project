@@ -37,9 +37,9 @@ export function SignalSwarmPanel({
   );
 
   return (
-    <section className="border border-[#2C2825] bg-[#141312] text-[#F5F1EB]">
+    <section className="border border-[#2F2B28] bg-[#181615] text-[#F5F1EB]">
       {/* Panel Header */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#2C2825] px-4 py-2.5">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#2F2B28] px-4 py-2.5">
         <div className="flex items-center gap-2.5">
           <Sparkles className="h-3.5 w-3.5 text-[#E5A93C]" />
           <h3 className="font-mono text-[11px] font-semibold uppercase tracking-widest text-[#FAF8F5]">
