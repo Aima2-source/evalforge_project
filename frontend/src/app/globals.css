@@ -1,12 +1,14 @@
 @import "tailwindcss";
 
 @theme inline {
+  --font-display: var(--font-display), Georgia, "Times New Roman", serif;
   --font-sans: var(--font-sans), ui-sans-serif, system-ui, sans-serif;
   --font-mono: var(--font-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
 
   --color-canvas: #F5F1EB;
   --color-surface: #FAF8F5;
   --color-surface-muted: #EFE9E0;
+  --color-obsidian: #141312;
   --color-border-subtle: #DCD4C8;
   --color-border-strong: #C6BCB0;
   --color-ink: #1C1917;
@@ -27,6 +29,35 @@ body {
   color: #1C1917;
   font-feature-settings: "cv02", "cv03", "cv04", "cv11";
   -webkit-font-smoothing: antialiased;
+}
+
+.font-display {
+  font-family: var(--font-display), Georgia, serif;
+}
+
+/* Tactile 3D perspective stage for obsidian diff cards */
+.diff-perspective-stage {
+  perspective: 1200px;
+}
+
+.diff-tilt-left {
+  transform: rotateX(1deg) rotateY(1.2deg);
+  transition: transform 280ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 280ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.diff-tilt-left:hover {
+  transform: rotateX(0deg) rotateY(0deg) translateY(-2px);
+}
+
+.diff-tilt-right {
+  transform: rotateX(1deg) rotateY(-1.2deg);
+  transition: transform 280ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 280ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.diff-tilt-right:hover {
+  transform: rotateX(0deg) rotateY(0deg) translateY(-2px);
 }
 
 /* Custom editorial range sliders */

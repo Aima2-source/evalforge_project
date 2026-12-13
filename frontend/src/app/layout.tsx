@@ -1,8 +1,16 @@
 import type { Metadata } from "next";
-import { IBM_Plex_Sans, JetBrains_Mono } from "next/font/google";
+import { Inter, JetBrains_Mono, Playfair_Display } from "next/font/google";
 import "./globals.css";
 
-const ibmPlexSans = IBM_Plex_Sans({
+const playfairDisplay = Playfair_Display({
+  subsets: ["latin"],
+  weight: ["700", "800", "900"],
+  style: ["normal", "italic"],
+  variable: "--font-display",
+  display: "swap",
+});
+
+const inter = Inter({
   subsets: ["latin"],
   weight: ["400", "500", "600", "700"],
   variable: "--font-sans",
@@ -11,15 +19,15 @@ const ibmPlexSans = IBM_Plex_Sans({
 
 const jetbrainsMono = JetBrains_Mono({
   subsets: ["latin"],
-  weight: ["400", "500", "600"],
+  weight: ["400", "500", "600", "700"],
   variable: "--font-mono",
   display: "swap",
 });
 
 export const metadata: Metadata = {
-  title: "EvalForge — Fault Injection & Pipeline Evaluation Studio",
+  title: "EvalForge — Editorial Fault Injection & Pipeline Studio",
   description:
-    "Deterministic fault-injection, OpenRouter model comparison, side-by-side diff inspection, and Pareto benchmarking studio.",
+    "Deterministic fault-injection, OpenRouter model comparison, kinetic diff inspection, and Pareto benchmarking studio.",
 };
 
 export default function RootLayout({
@@ -28,7 +36,10 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className={`${ibmPlexSans.variable} ${jetbrainsMono.variable}`}>
+    <html
+      lang="en"
+      className={`${playfairDisplay.variable} ${inter.variable} ${jetbrainsMono.variable}`}
+    >
       <body className="min-h-screen bg-[#F5F1EB] font-sans text-[#1C1917] antialiased selection:bg-[#1E4D3B]/15 selection:text-[#1C1917]">
         {children}
       </body>

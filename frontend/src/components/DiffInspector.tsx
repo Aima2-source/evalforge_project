@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { motion } from "framer-motion";
 import {
   Check,
   CheckCircle2,
@@ -19,7 +20,6 @@ import type {
   CandidateMetrics,
   CandidatePrediction,
   CIGateRequest,
-  CIGateResponse,
   DiffEvaluationBundle,
   StageMetric,
 } from "@/lib/types";
@@ -37,45 +37,130 @@ function formatPct(value: number): string {
   return `${(value * 100).toFixed(1)}%`;
 }
 
+function computeRunRank(
+  bundle: DiffEvaluationBundle,
+  ciThresholds: CIGateRequest
+): {
+  grade: "A" | "B" | "C" | "F";
+  label: string;
+  passingPipelines: number;
+  totalPipelines: number;
+  passedAssertions: number;
+  totalAssertions: number;
+  scoreRatio: number;
+} {
+  const metrics = bundle.faulted.candidate_metrics;
+  const totalPipelines = metrics.length;
+  const passingPipelines = metrics.filter(
+    (m) =>
+      m.accuracy >= ciThresholds.min_accuracy &&
+      m.fault_survival_rate >= ciThresholds.min_fault_survival_rate &&
+      m.p95_latency_ms <= ciThresholds.max_p95_latency_ms
+  ).length;
+
+  const checks = bundle.ciGate?.checks ?? [];
+  const totalAssertions = checks.length;
+  const passedAssertions = checks.filter((c) => c.passed).length;
+
+  const rec =
+    metrics.find((m) => m.candidate_id === bundle.faulted.recommended_candidate_id) ??
+    metrics[0];
+
+  const acc = rec?.accuracy ?? 0;
+  const surv = rec?.fault_survival_rate ?? 0;
+  const gateOk = bundle.ciGate ? bundle.ciGate.passed : true;
+
+  let grade: "A" | "B" | "C" | "F" = "F";
+  let label = "Critical Degradation";
+
+  if (acc >= 0.9 && surv >= 0.9 && gateOk) {
+    grade = "A";
+    label = "Resilient Under Faults";
+  } else if (acc >= 0.75 && surv >= 0.8 && (gateOk || passingPipelines > 0)) {
+    grade = "B";
+    label = "Acceptable With Guardrails";
+  } else if (acc >= 0.6 && surv >= 0.6) {
+    grade = "C";
+    label = "Partial Fault Drift";
+  }
+
+  const scoreRatio = Math.max(
+    0.05,
+    Math.min(1, 0.55 * acc + 0.45 * surv)
+  );
+
+  return {
+    grade,
+    label,
+    passingPipelines,
+    totalPipelines,
+    passedAssertions,
+    totalAssertions,
+    scoreRatio,
+  };
+}
+
 function StageWaterfall({
   stages,
   variant,
+  dark = false,
 }: {
   stages: StageMetric[];
   variant: "baseline" | "faulted";
+  dark?: boolean;
 }) {
   const maxMs = Math.max(...stages.map((s) => s.latency_ms), 1);
 
   return (
     <div className="space-y-1.5">
       {stages.map((stage, idx) => {
-        const widthPct = Math.max(4, Math.min(100, (stage.latency_ms / maxMs) * 100));
+        const ratio = Math.max(0.05, Math.min(1, stage.latency_ms / maxMs));
         const barColor = !stage.success
-          ? "bg-[#991B1B]"
+          ? "bg-[#EF4444]"
           : variant === "faulted"
-            ? "bg-[#B45309]"
-            : "bg-[#1E4D3B]";
+            ? "bg-[#D97706]"
+            : dark
+              ? "bg-[#4ADE80]"
+              : "bg-[#1E4D3B]";
 
         return (
           <div key={`${stage.stage_name}-${idx}`} className="text-[11px]">
             <div className="mb-0.5 flex items-center justify-between font-mono">
-              <span className="text-[#1C1917]">
+              <span className={dark ? "text-[#F5F1EB]" : "text-[#1C1917]"}>
                 {stage.stage_name}
                 {!stage.success && (
-                  <span className="ml-1.5 text-[10px] font-semibold text-[#991B1B]">
+                  <span className="ml-1.5 text-[10px] font-semibold text-[#FCA5A5]">
                     [FAIL]
                   </span>
                 )}
               </span>
-              <span className="tabular-nums text-[#57534E]">
+              <span
+                className={`tabular-nums ${
+                  dark ? "text-[#A8A29E]" : "text-[#57534E]"
+                }`}
+              >
                 {stage.latency_ms.toFixed(2)} ms
               </span>
             </div>
-            <div className="h-1.5 w-full bg-[#EFE9E0]">
-              <div className={`h-full ${barColor}`} style={{ width: `${widthPct}%` }} />
+            <div
+              className={`h-1.5 w-full overflow-hidden ${
+                dark ? "bg-[#2C2825]" : "bg-[#EFE9E0]"
+              }`}
+            >
+              <motion.div
+                initial={{ scaleX: 0 }}
+                animate={{ scaleX: ratio }}
+                transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
+                style={{ transformOrigin: "left center" }}
+                className={`h-full w-full ${barColor}`}
+              />
             </div>
             {stage.detail && (
-              <div className="mt-0.5 font-mono text-[10px] text-[#57534E]">
+              <div
+                className={`mt-0.5 font-mono text-[10px] ${
+                  dark ? "text-[#A8A29E]" : "text-[#57534E]"
+                }`}
+              >
                 {stage.detail}
               </div>
             )}
@@ -86,101 +171,208 @@ function StageWaterfall({
   );
 }
 
-function PredictionCard({
+function ObsidianDiffCard({
   title,
   prediction,
+  baselinePrediction,
   variant,
 }: {
   title: string;
   prediction: CandidatePrediction | null;
+  baselinePrediction?: CandidatePrediction | null;
   variant: "baseline" | "faulted";
 }) {
+  const tiltClass =
+    variant === "baseline" ? "diff-tilt-left" : "diff-tilt-right";
+
   if (!prediction) {
     return (
-      <div className="border border-[#DCD4C8] bg-[#FAF8F5] p-3">
-        <div className="mb-2 font-mono text-[11px] font-semibold uppercase text-[#57534E]">
+      <div
+        className={`${tiltClass} border border-[#2C2825] bg-[#141312] p-4 text-[#F5F1EB]`}
+      >
+        <div className="mb-2 font-mono text-[11px] font-semibold uppercase tracking-wider text-[#A8A29E]">
           {title}
         </div>
-        <p className="text-xs text-[#57534E]">
-          No clean baseline paired with this run. Use &ldquo;Run Baseline vs Fault&rdquo; to generate side-by-side diffs.
+        <p className="font-mono text-xs leading-relaxed text-[#A8A29E]">
+          No clean baseline paired with this run. Run &ldquo;Baseline vs Fault&rdquo; to inspect side-by-side signal deltas.
         </p>
       </div>
     );
   }
 
+  const labelChanged =
+    variant === "faulted" &&
+    baselinePrediction &&
+    baselinePrediction.predicted_label !== prediction.predicted_label;
+
+  const isFailed =
+    !prediction.survived_fault || prediction.predicted_label === "error";
+
+  const valueDelta =
+    variant === "faulted" &&
+    baselinePrediction?.predicted_value != null &&
+    prediction.predicted_value != null
+      ? prediction.predicted_value - baselinePrediction.predicted_value
+      : null;
+
   return (
     <div
-      className={`border p-3 ${
-        !prediction.survived_fault || prediction.predicted_label === "error"
-          ? "border-[#E5B8B8] bg-[#FCECEC]/45"
+      className={`${tiltClass} border p-4 text-[#F5F1EB] shadow-[0_12px_28px_-14px_rgba(20,19,18,0.45)] ${
+        isFailed
+          ? "border-[#7F1D1D] bg-[#141312]"
           : variant === "faulted"
-            ? "border-[#E8C9A6] bg-[#FAF8F5]"
-            : "border-[#B8CEC4] bg-[#FAF8F5]"
+            ? "border-[#78350F] bg-[#141312]"
+            : "border-[#1E4D3B] bg-[#141312]"
       }`}
     >
-      <div className="mb-2.5 flex items-center justify-between border-b border-[#DCD4C8] pb-1.5">
-        <span className="font-mono text-[11px] font-semibold uppercase tracking-wide text-[#1C1917]">
+      <div className="mb-3 flex items-center justify-between border-b border-[#2C2825] pb-2">
+        <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-[#F5F1EB]">
           {title}
         </span>
         <span
-          className={`border px-1.5 py-0.5 font-mono text-[10px] font-medium ${
+          className={`border px-2 py-0.5 font-mono text-[10px] font-semibold ${
             prediction.survived_fault
-              ? "border-[#B8CEC4] bg-[#EAF1EE] text-[#1E4D3B]"
-              : "border-[#E5B8B8] bg-[#FCECEC] text-[#991B1B]"
+              ? "border-[#1E4D3B] bg-[#1E4D3B]/40 text-[#86EFAC]"
+              : "border-[#991B1B] bg-[#991B1B]/35 text-[#FCA5A5]"
           }`}
         >
-          {prediction.survived_fault ? "SURVIVED" : "FAILED"}
+          {prediction.survived_fault ? "+ SURVIVED" : "- FAILED"}
         </span>
       </div>
 
-      <dl className="mb-3 grid grid-cols-2 gap-x-3 gap-y-1.5 font-mono text-xs">
-        <div>
-          <dt className="text-[10px] uppercase text-[#57534E]">Predicted Label</dt>
-          <dd
-            className={`font-semibold ${
-              prediction.predicted_label === "error"
-                ? "text-[#991B1B]"
-                : prediction.predicted_label === "anomaly"
-                  ? "text-[#B45309]"
-                  : "text-[#1E4D3B]"
-            }`}
-          >
-            {prediction.predicted_label}
-          </dd>
+      {/* Tactile Git-Style Diff Lines */}
+      <div className="mb-3 space-y-1 border border-[#2C2825] bg-[#0D0C0B] p-2.5 font-mono text-[11px]">
+        {variant === "faulted" && baselinePrediction && labelChanged && (
+          <div className="bg-[#991B1B]/25 px-2 py-0.5 text-[#FCA5A5] line-through">
+            - label: {baselinePrediction.predicted_label} (
+            {baselinePrediction.predicted_value?.toFixed(3) ?? "null"} mV)
+          </div>
+        )}
+        <div
+          className={`px-2 py-0.5 ${
+            isFailed
+              ? "bg-[#991B1B]/25 text-[#FCA5A5] line-through"
+              : "bg-[#1E4D3B]/35 text-[#86EFAC]"
+          }`}
+        >
+          {isFailed ? "- " : "+ "}
+          label: {prediction.predicted_label} ·{" "}
+          {prediction.predicted_value !== null
+            ? `${prediction.predicted_value.toFixed(4)} mV`
+            : "null"}
+          {valueDelta !== null && (
+            <span className="ml-2 text-[10px] text-[#FBBF24]">
+              (Δ {valueDelta >= 0 ? "+" : ""}
+              {valueDelta.toFixed(3)})
+            </span>
+          )}
         </div>
-        <div>
-          <dt className="text-[10px] uppercase text-[#57534E]">Estimate</dt>
-          <dd className="tabular-nums text-[#1C1917]">
-            {prediction.predicted_value !== null
-              ? `${prediction.predicted_value.toFixed(4)} mV`
-              : "null"}
-          </dd>
+
+        <div className="flex items-center justify-between px-2 pt-1 text-[10px] text-[#A8A29E]">
+          <span>confidence: {(prediction.confidence * 100).toFixed(1)}%</span>
+          <span>total: {prediction.total_latency_ms.toFixed(2)} ms</span>
         </div>
-        <div>
-          <dt className="text-[10px] uppercase text-[#57534E]">Confidence</dt>
-          <dd className="tabular-nums text-[#1C1917]">
-            {(prediction.confidence * 100).toFixed(1)}%
-          </dd>
-        </div>
-        <div>
-          <dt className="text-[10px] uppercase text-[#57534E]">Total Latency</dt>
-          <dd className="tabular-nums text-[#1C1917]">
-            {prediction.total_latency_ms.toFixed(2)} ms
-          </dd>
-        </div>
-      </dl>
+      </div>
 
       {prediction.error && (
-        <div className="mb-3 border border-[#E5B8B8] bg-[#FAF8F5] px-2 py-1 font-mono text-[11px] text-[#991B1B]">
-          Error: {prediction.error}
+        <div className="mb-3 border border-[#7F1D1D] bg-[#991B1B]/20 px-2.5 py-1.5 font-mono text-[11px] text-[#FCA5A5]">
+          - error: {prediction.error}
         </div>
       )}
 
-      <div className="border-t border-[#DCD4C8] pt-2">
-        <div className="mb-1.5 font-mono text-[10px] uppercase text-[#57534E]">
-          Per-Stage Execution Waterfall ({prediction.mode})
+      <div className="border-t border-[#2C2825] pt-2.5">
+        <div className="mb-2 font-mono text-[10px] uppercase tracking-wider text-[#A8A29E]">
+          Stage Waterfall ({prediction.mode})
         </div>
-        <StageWaterfall stages={prediction.stage_metrics} variant={variant} />
+        <StageWaterfall stages={prediction.stage_metrics} variant={variant} dark />
+      </div>
+    </div>
+  );
+}
+
+function InlineDiffView({
+  basePred,
+  faultPred,
+}: {
+  basePred: CandidatePrediction | null;
+  faultPred: CandidatePrediction;
+}) {
+  const rows = [
+    {
+      field: "predicted_label",
+      baseVal: basePred?.predicted_label ?? "—",
+      faultVal: faultPred.predicted_label,
+      changed: basePred ? basePred.predicted_label !== faultPred.predicted_label : false,
+      failed: faultPred.predicted_label === "error",
+    },
+    {
+      field: "predicted_value",
+      baseVal:
+        basePred?.predicted_value != null
+          ? `${basePred.predicted_value.toFixed(4)} mV`
+          : "null",
+      faultVal:
+        faultPred.predicted_value != null
+          ? `${faultPred.predicted_value.toFixed(4)} mV`
+          : "null",
+      changed:
+        basePred?.predicted_value !== faultPred.predicted_value,
+      failed: faultPred.predicted_value === null,
+    },
+    {
+      field: "survived_fault",
+      baseVal: basePred ? String(basePred.survived_fault) : "—",
+      faultVal: String(faultPred.survived_fault),
+      changed: basePred ? basePred.survived_fault !== faultPred.survived_fault : false,
+      failed: !faultPred.survived_fault,
+    },
+    {
+      field: "total_latency_ms",
+      baseVal: basePred ? `${basePred.total_latency_ms.toFixed(2)} ms` : "—",
+      faultVal: `${faultPred.total_latency_ms.toFixed(2)} ms`,
+      changed: basePred
+        ? Math.abs(faultPred.total_latency_ms - basePred.total_latency_ms) > 5
+        : false,
+      failed: false,
+    },
+  ];
+
+  return (
+    <div className="border border-[#2C2825] bg-[#141312] p-4 font-mono text-xs text-[#F5F1EB]">
+      <div className="mb-2.5 flex items-center justify-between border-b border-[#2C2825] pb-2 text-[11px] uppercase tracking-wider text-[#A8A29E]">
+        <span>Unified Inline Signal & Assertion Diff · {faultPred.sample_id}</span>
+        <span>{faultPred.mode}</span>
+      </div>
+      <div className="space-y-1.5">
+        {rows.map((row) => (
+          <div
+            key={row.field}
+            className="border border-[#2C2825] bg-[#0D0C0B] p-2"
+          >
+            <div className="mb-1 text-[10px] uppercase text-[#A8A29E]">
+              {row.field}
+            </div>
+            {basePred && (row.changed || row.failed) && (
+              <div className="bg-[#991B1B]/25 px-2 py-0.5 text-[#FCA5A5] line-through">
+                - baseline: {row.baseVal}
+              </div>
+            )}
+            <div
+              className={`px-2 py-0.5 ${
+                row.failed
+                  ? "bg-[#991B1B]/25 text-[#FCA5A5]"
+                  : "bg-[#1E4D3B]/35 text-[#86EFAC]"
+              }`}
+            >
+              + faulted: {row.faultVal}
+              {!row.changed && basePred && (
+                <span className="ml-2 text-[10px] text-[#A8A29E]">
+                  (held from baseline {row.baseVal})
+                </span>
+              )}
+            </div>
+          </div>
+        ))}
       </div>
     </div>
   );
@@ -196,6 +388,7 @@ export function DiffInspector({
 }: DiffInspectorProps) {
   const [sampleIdx, setSampleIdx] = useState(0);
   const [sampleFilter, setSampleFilter] = useState<"all" | "diverged" | "failed">("all");
+  const [diffLayout, setDiffLayout] = useState<"side" | "inline">("side");
   const [traceTab, setTraceTab] = useState<"sample" | "faulted" | "baseline" | "gate">("sample");
   const [copied, setCopied] = useState(false);
 
@@ -298,17 +491,17 @@ export function DiffInspector({
   if (!bundle) {
     return (
       <div className="flex flex-1 items-center justify-center p-8">
-        <div className="max-w-lg border border-[#DCD4C8] bg-[#FAF8F5] p-6">
-          <div className="mb-2 flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#1E4D3B]">
+        <div className="max-w-xl border border-[#DCD4C8] bg-[#FAF8F5] p-6">
+          <div className="mb-2 flex items-center gap-2 font-mono text-[11px] font-semibold uppercase tracking-widest text-[#1E4D3B]">
             <GitCompare className="h-4 w-4" />
-            <span>Execution & Diff Inspector</span>
+            <span>Kinetic Diff & Rank Inspector</span>
           </div>
-          <h3 className="text-base font-semibold text-[#1C1917]">
-            Ready to evaluate pipelines under fault injection
+          <h3 className="font-display text-2xl font-bold text-[#1C1917]">
+            Ready to benchmark pipelines under fault injection.
           </h3>
           <p className="mt-2 text-xs leading-relaxed text-[#57534E]">
-            Configure your candidates, seed, and fault injectors in the left studio pane, then click{" "}
-            <span className="font-semibold text-[#1C1917]">Run Baseline vs Fault</span> to execute deterministic baseline and fault-injected runs against FastAPI and inspect side-by-side diffs, latency percentiles, CI assertions, and raw JSON traces.
+            Configure candidates, seed, and fault injectors in the studio panel, then click{" "}
+            <span className="font-semibold text-[#1C1917]">Run Baseline vs Fault</span> to generate your Rank & Grade verdict, 3D obsidian diff cards, CI assertions, and raw JSON traces.
           </p>
         </div>
       </div>
@@ -316,6 +509,7 @@ export function DiffInspector({
   }
 
   const { baseline, faulted, ciGate } = bundle;
+  const rank = computeRunRank(bundle, ciThresholds);
   const recommendedMetric =
     faulted.candidate_metrics.find(
       (m) => m.candidate_id === faulted.recommended_candidate_id
@@ -325,49 +519,107 @@ export function DiffInspector({
     : null;
   const paretoCount = faulted.pareto_frontier.filter((p) => p.is_pareto_optimal).length;
 
+  const gradeBadgeStyle =
+    rank.grade === "A"
+      ? "border-[#1E4D3B] bg-[#1E4D3B] text-[#FAF8F5]"
+      : rank.grade === "B"
+        ? "border-[#4ADE80]/40 bg-[#1E4D3B]/80 text-[#FAF8F5]"
+        : rank.grade === "C"
+          ? "border-[#B45309] bg-[#B45309] text-[#FAF8F5]"
+          : "border-[#991B1B] bg-[#991B1B] text-[#FAF8F5]";
+
   return (
-    <div className="flex-1 space-y-5 overflow-y-auto p-4 lg:p-6">
-      {/* Top Run Header + Export Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#DCD4C8] pb-3">
-        <div>
-          <div className="flex items-center gap-2 font-mono text-xs text-[#57534E]">
-            <span>RUN {faulted.run_id}</span>
-            {baseline && <span>· BASELINE {baseline.run_id}</span>}
-            <span>· SEED {faulted.seed}</span>
-            <span>· {faulted.num_samples} SAMPLES</span>
+    <motion.div
+      initial={{ opacity: 0, y: 8 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
+      className="flex-1 space-y-5 overflow-y-auto p-4 lg:p-6"
+    >
+      {/* RANK & GRADE BADGE HEADER */}
+      <section className="border border-[#2C2825] bg-[#141312] p-5 text-[#F5F1EB]">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="flex items-center gap-4">
+            <div
+              className={`flex h-16 w-20 flex-col items-center justify-center border ${gradeBadgeStyle}`}
+            >
+              <span className="font-mono text-[9px] uppercase tracking-widest opacity-85">
+                RANK
+              </span>
+              <span className="font-display text-4xl font-black leading-none">
+                {rank.grade}
+              </span>
+            </div>
+
+            <div>
+              <div className="flex flex-wrap items-center gap-2 font-mono text-[10px] uppercase tracking-widest text-[#A8A29E]">
+                <span>RUN {faulted.run_id}</span>
+                {baseline && <span>· BASELINE {baseline.run_id}</span>}
+                <span>· SEED {faulted.seed}</span>
+              </div>
+              <h2 className="font-display mt-1 text-2xl font-bold tracking-tight text-[#FAF8F5]">
+                {rank.label}
+              </h2>
+              <p className="mt-1 font-mono text-[11px] text-[#D6D3D1]">
+                {rank.passingPipelines}/{rank.totalPipelines} pipelines met SLA thresholds
+                {rank.totalAssertions > 0
+                  ? ` · ${rank.passedAssertions}/${rank.totalAssertions} CI gate assertions passed`
+                  : ""}
+              </p>
+            </div>
           </div>
-          <h2 className="mt-0.5 text-base font-semibold text-[#1C1917]">
-            Side-by-Side Diff & Benchmark Inspector
-          </h2>
+
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => exportRunAsJson(faulted, baseline, ciGate)}
+              className="inline-flex items-center gap-1 border border-[#2C2825] bg-[#1E1C1A] px-2.5 py-1 font-mono text-[11px] text-[#F5F1EB] hover:border-[#4ADE80]"
+            >
+              <Download className="h-3 w-3" />
+              JSON
+            </button>
+            <button
+              type="button"
+              onClick={() => exportRunAsMarkdown(faulted, baseline, ciGate)}
+              className="inline-flex items-center gap-1 border border-[#2C2825] bg-[#1E1C1A] px-2.5 py-1 font-mono text-[11px] text-[#F5F1EB] hover:border-[#4ADE80]"
+            >
+              <Download className="h-3 w-3" />
+              MD
+            </button>
+            <button
+              type="button"
+              onClick={() => exportRunAsCsv(faulted)}
+              className="inline-flex items-center gap-1 border border-[#2C2825] bg-[#1E1C1A] px-2.5 py-1 font-mono text-[11px] text-[#F5F1EB] hover:border-[#4ADE80]"
+            >
+              <Download className="h-3 w-3" />
+              CSV
+            </button>
+          </div>
         </div>
 
-        <div className="flex items-center gap-1.5">
-          <button
-            type="button"
-            onClick={() => exportRunAsJson(faulted, baseline, ciGate)}
-            className="inline-flex items-center gap-1 border border-[#DCD4C8] bg-[#FAF8F5] px-2.5 py-1 font-mono text-[11px] text-[#1C1917] hover:border-[#1E4D3B]"
-          >
-            <Download className="h-3 w-3" />
-            JSON
-          </button>
-          <button
-            type="button"
-            onClick={() => exportRunAsMarkdown(faulted, baseline, ciGate)}
-            className="inline-flex items-center gap-1 border border-[#DCD4C8] bg-[#FAF8F5] px-2.5 py-1 font-mono text-[11px] text-[#1C1917] hover:border-[#1E4D3B]"
-          >
-            <Download className="h-3 w-3" />
-            MD
-          </button>
-          <button
-            type="button"
-            onClick={() => exportRunAsCsv(faulted)}
-            className="inline-flex items-center gap-1 border border-[#DCD4C8] bg-[#FAF8F5] px-2.5 py-1 font-mono text-[11px] text-[#1C1917] hover:border-[#1E4D3B]"
-          >
-            <Download className="h-3 w-3" />
-            CSV
-          </button>
+        {/* Smooth Framer Motion Resilience Bar (GPU scaleX only) */}
+        <div className="mt-4">
+          <div className="mb-1 flex justify-between font-mono text-[10px] uppercase tracking-wider text-[#A8A29E]">
+            <span>Composite Fault Resilience Index</span>
+            <span className="tabular-nums text-[#4ADE80]">
+              {Math.round(rank.scoreRatio * 100)} / 100
+            </span>
+          </div>
+          <div className="h-1.5 w-full overflow-hidden bg-[#2C2825]">
+            <motion.div
+              key={faulted.run_id}
+              initial={{ scaleX: 0 }}
+              animate={{ scaleX: rank.scoreRatio }}
+              transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
+              style={{ transformOrigin: "left center" }}
+              className={`h-full w-full ${
+                rank.grade === "A" || rank.grade === "B"
+                  ? "bg-[#4ADE80]"
+                  : "bg-[#D97706]"
+              }`}
+            />
+          </div>
         </div>
-      </div>
+      </section>
 
       {/* Summary KPI Row */}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
@@ -459,7 +711,7 @@ export function DiffInspector({
 
       {/* Candidate Comparison Matrix */}
       <section className="border border-[#DCD4C8] bg-[#FAF8F5]">
-        <div className="flex items-center justify-between border-b border-[#DCD4C8] bg-[#EFE9E0] px-3 py-2">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#DCD4C8] bg-[#EFE9E0] px-3 py-2">
           <h3 className="text-xs font-semibold uppercase tracking-wider text-[#1C1917]">
             Candidate Comparison Matrix (Click row to inspect sample diff)
           </h3>
@@ -592,7 +844,7 @@ export function DiffInspector({
       {/* CI Gate Assertions */}
       {ciGate && (
         <section className="border border-[#DCD4C8] bg-[#FAF8F5] p-3">
-          <div className="mb-2 flex items-center justify-between">
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-1.5 text-xs font-semibold text-[#1C1917]">
               <ShieldCheck className="h-4 w-4 text-[#1E4D3B]" />
               <span>CI/CD Gate Assertions — {ciGate.candidate_id}</span>
@@ -635,16 +887,42 @@ export function DiffInspector({
         </section>
       )}
 
-      {/* Side-by-Side Sample Diff Inspector */}
+      {/* KINETIC 3D OBSIDIAN DIFF INSPECTOR */}
       {activeFaultMetric && (
         <section className="border border-[#DCD4C8] bg-[#FAF8F5]">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#DCD4C8] bg-[#EFE9E0] px-3 py-2">
-            <div>
+            <div className="flex items-center gap-2">
               <h3 className="text-xs font-semibold uppercase tracking-wider text-[#1C1917]">
-                Sample Diff Inspector — {activeFaultMetric.candidate_name}
+                Kinetic Sample Diff — {activeFaultMetric.candidate_name}
               </h3>
             </div>
             <div className="flex flex-wrap items-center gap-2 font-mono text-[11px]">
+              {/* Side-by-Side vs Inline Diff Mode */}
+              <div className="flex border border-[#DCD4C8] bg-[#FAF8F5]">
+                <button
+                  type="button"
+                  onClick={() => setDiffLayout("side")}
+                  className={`px-2 py-0.5 ${
+                    diffLayout === "side"
+                      ? "bg-[#141312] text-[#FAF8F5]"
+                      : "text-[#57534E]"
+                  }`}
+                >
+                  3D Side-by-Side
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDiffLayout("inline")}
+                  className={`px-2 py-0.5 ${
+                    diffLayout === "inline"
+                      ? "bg-[#141312] text-[#FAF8F5]"
+                      : "text-[#57534E]"
+                  }`}
+                >
+                  Inline Diff
+                </button>
+              </div>
+
               <div className="flex border border-[#DCD4C8] bg-[#FAF8F5]">
                 {(["all", "diverged", "failed"] as const).map((f) => (
                   <button
@@ -690,27 +968,41 @@ export function DiffInspector({
             </div>
           </div>
 
-          <div className="p-3">
+          <div className="p-4">
             {currentSamplePair ? (
               <div>
-                <div className="mb-2 font-mono text-xs text-[#57534E]">
-                  Inspecting{" "}
-                  <span className="font-semibold text-[#1C1917]">
-                    {currentSamplePair.faultPred.sample_id}
+                <div className="mb-3 flex items-center justify-between font-mono text-xs text-[#57534E]">
+                  <span>
+                    Inspecting{" "}
+                    <span className="font-semibold text-[#1C1917]">
+                      {currentSamplePair.faultPred.sample_id}
+                    </span>
+                  </span>
+                  <span className="text-[10px] uppercase tracking-wider">
+                    Obsidian High-Contrast Diff Mode
                   </span>
                 </div>
-                <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-                  <PredictionCard
-                    title="Baseline Output (Clean)"
-                    prediction={currentSamplePair.basePred}
-                    variant="baseline"
+
+                {diffLayout === "side" ? (
+                  <div className="diff-perspective-stage grid grid-cols-1 gap-4 md:grid-cols-2">
+                    <ObsidianDiffCard
+                      title="Baseline Output (Clean)"
+                      prediction={currentSamplePair.basePred}
+                      variant="baseline"
+                    />
+                    <ObsidianDiffCard
+                      title="Fault-Injected Output"
+                      prediction={currentSamplePair.faultPred}
+                      baselinePrediction={currentSamplePair.basePred}
+                      variant="faulted"
+                    />
+                  </div>
+                ) : (
+                  <InlineDiffView
+                    basePred={currentSamplePair.basePred}
+                    faultPred={currentSamplePair.faultPred}
                   />
-                  <PredictionCard
-                    title="Fault-Injected Output"
-                    prediction={currentSamplePair.faultPred}
-                    variant="faulted"
-                  />
-                </div>
+                )}
               </div>
             ) : (
               <p className="py-4 text-center font-mono text-xs text-[#57534E]">
@@ -762,10 +1054,10 @@ export function DiffInspector({
           </button>
         </div>
 
-        <pre className="max-h-72 overflow-auto bg-[#F5F1EB] p-3 font-mono text-[11px] leading-relaxed text-[#1C1917]">
+        <pre className="max-h-72 overflow-auto bg-[#141312] p-3 font-mono text-[11px] leading-relaxed text-[#E7E5E4]">
           {rawTraceJson}
         </pre>
       </section>
-    </div>
+    </motion.div>
   );
 }

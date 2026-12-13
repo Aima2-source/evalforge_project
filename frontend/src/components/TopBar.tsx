@@ -69,11 +69,11 @@ export function TopBar({
     <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-3 border-b border-[#DCD4C8] bg-[#FAF8F5] px-4 lg:px-6">
       {/* Brand + Active Role Badge */}
       <div className="flex items-center gap-3">
-        <div className="flex h-7 w-7 items-center justify-center border border-[#1E4D3B] bg-[#1E4D3B] text-[#FAF8F5]">
+        <div className="flex h-7 w-7 items-center justify-center border border-[#141312] bg-[#141312] text-[#FAF8F5]">
           <Activity className="h-4 w-4 stroke-[1.75]" />
         </div>
-        <div className="flex items-center gap-2">
-          <span className="text-sm font-semibold tracking-tight text-[#1C1917]">
+        <div className="flex items-center gap-2.5">
+          <span className="font-display text-lg font-black uppercase tracking-[-0.03em] text-[#1C1917]">
             EvalForge
           </span>
           <span className="hidden border border-[#B8CEC4] bg-[#EAF1EE] px-1.5 py-0.5 font-mono text-[10px] font-medium uppercase tracking-wider text-[#1E4D3B] sm:inline-block">
