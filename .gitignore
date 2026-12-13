@@ -22,6 +22,8 @@ node_modules/
 .next/
 dist/
 out/
+*.tsbuildinfo
+next-env.d.ts
 
 # OS / Editor files
 .DS_Store
