@@ -3,16 +3,34 @@
 import { useState } from "react";
 import {
   Activity,
+  ChevronDown,
+  LogOut,
   Play,
   RefreshCw,
   Server,
   SlidersHorizontal,
 } from "lucide-react";
+import {
+  ROLE_DEFINITIONS,
+  ROLE_ORDER,
+  type RoleSession,
+  type UserRole,
+} from "@/lib/roles";
 import type { HealthResponse } from "@/lib/types";
 
-export type StudioTab = "studio" | "sweep" | "history";
+export type StudioTab =
+  | "student_lab"
+  | "teacher_desk"
+  | "architect_sla"
+  | "studio"
+  | "sweep"
+  | "history";
 
 interface TopBarProps {
+  session: RoleSession;
+  onSwitchRole: (role: UserRole) => void;
+  onSignOut: () => void;
+  tabs: { id: StudioTab; label: string }[];
   activeTab: StudioTab;
   onTabChange: (tab: StudioTab) => void;
   health: HealthResponse | null;
@@ -20,11 +38,16 @@ interface TopBarProps {
   apiBaseUrl: string;
   onApiBaseUrlChange: (nextUrl: string) => void;
   onRefreshHealth: () => void;
-  onRunDiffEval: () => void;
+  onRunPrimaryAction: () => void;
+  primaryActionLabel: string;
   isRunning: boolean;
 }
 
 export function TopBar({
+  session,
+  onSwitchRole,
+  onSignOut,
+  tabs,
   activeTab,
   onTabChange,
   health,
@@ -32,39 +55,37 @@ export function TopBar({
   apiBaseUrl,
   onApiBaseUrlChange,
   onRefreshHealth,
-  onRunDiffEval,
+  onRunPrimaryAction,
+  primaryActionLabel,
   isRunning,
 }: TopBarProps) {
   const [showUrlPopover, setShowUrlPopover] = useState(false);
+  const [showRoleMenu, setShowRoleMenu] = useState(false);
   const [draftUrl, setDraftUrl] = useState(apiBaseUrl);
 
-  const tabs: { id: StudioTab; label: string }[] = [
-    { id: "studio", label: "Studio & Diff Inspector" },
-    { id: "sweep", label: "Stress Sweep & Pareto" },
-    { id: "history", label: "Test Suites & History" },
-  ];
+  const roleDef = ROLE_DEFINITIONS[session.role];
 
   return (
-    <header className="sticky top-0 z-30 flex h-14 items-center justify-between border-b border-[#DCD4C8] bg-[#FAF8F5] px-4 lg:px-6">
-      {/* Brand */}
+    <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-3 border-b border-[#DCD4C8] bg-[#FAF8F5] px-4 lg:px-6">
+      {/* Brand + Active Role Badge */}
       <div className="flex items-center gap-3">
         <div className="flex h-7 w-7 items-center justify-center border border-[#1E4D3B] bg-[#1E4D3B] text-[#FAF8F5]">
           <Activity className="h-4 w-4 stroke-[1.75]" />
         </div>
-        <div className="flex items-baseline gap-2.5">
+        <div className="flex items-center gap-2">
           <span className="text-sm font-semibold tracking-tight text-[#1C1917]">
             EvalForge
           </span>
-          <span className="hidden border-l border-[#DCD4C8] pl-2.5 font-mono text-[11px] uppercase tracking-wider text-[#57534E] sm:inline">
-            Telemetry & Fault Studio
+          <span className="hidden border border-[#B8CEC4] bg-[#EAF1EE] px-1.5 py-0.5 font-mono text-[10px] font-medium uppercase tracking-wider text-[#1E4D3B] sm:inline-block">
+            {roleDef.shortLabel}
           </span>
         </div>
       </div>
 
-      {/* Navigation Tabs */}
+      {/* Role-Adapted Navigation Tabs */}
       <nav
         aria-label="Workspace views"
-        className="flex items-center border border-[#DCD4C8] bg-[#EFE9E0] p-0.5"
+        className="flex items-center overflow-x-auto border border-[#DCD4C8] bg-[#EFE9E0] p-0.5"
       >
         {tabs.map((tab) => {
           const active = activeTab === tab.id;
@@ -73,7 +94,7 @@ export function TopBar({
               key={tab.id}
               type="button"
               onClick={() => onTabChange(tab.id)}
-              className={`px-3 py-1 text-xs font-medium transition-colors ${
+              className={`whitespace-nowrap px-2.5 py-1 text-xs font-medium transition-colors ${
                 active
                   ? "bg-[#FAF8F5] text-[#1C1917] shadow-[0_1px_0_0_rgba(28,25,23,0.06)]"
                   : "text-[#57534E] hover:text-[#1C1917]"
@@ -85,15 +106,16 @@ export function TopBar({
         })}
       </nav>
 
-      {/* Backend Health & Primary Run Action */}
-      <div className="relative flex items-center gap-2.5">
+      {/* Right Controls: Health + Role Switcher + Primary Action */}
+      <div className="relative flex items-center gap-2">
         <button
           type="button"
           onClick={() => {
             setDraftUrl(apiBaseUrl);
             setShowUrlPopover((v) => !v);
+            setShowRoleMenu(false);
           }}
-          className="hidden items-center gap-2 border border-[#DCD4C8] bg-[#F5F1EB] px-2.5 py-1 text-xs text-[#1C1917] transition-colors hover:border-[#C6BCB0] md:flex"
+          className="hidden items-center gap-1.5 border border-[#DCD4C8] bg-[#F5F1EB] px-2 py-1 text-xs text-[#1C1917] transition-colors hover:border-[#C6BCB0] xl:flex"
           title="Configure FastAPI endpoint"
         >
           <span
@@ -103,29 +125,92 @@ export function TopBar({
           />
           <span className="font-mono text-[11px]">
             {health
-              ? `API OK · ${health.registered_candidates}c / ${health.stored_runs}r`
+              ? `API OK · ${health.registered_candidates}c/${health.stored_runs}r`
               : "API Offline"}
           </span>
           <SlidersHorizontal className="h-3 w-3 text-[#57534E]" />
         </button>
 
-        {health && (
-          <span
-            className={`hidden border px-2 py-1 font-mono text-[11px] xl:inline-block ${
-              health.openrouter_configured
-                ? "border-[#B8CEC4] bg-[#EAF1EE] text-[#1E4D3B]"
-                : "border-[#DCD4C8] bg-[#EFE9E0] text-[#57534E]"
-            }`}
+        {/* Top-Bar Role Switcher */}
+        <div className="relative">
+          <button
+            type="button"
+            onClick={() => {
+              setShowRoleMenu((v) => !v);
+              setShowUrlPopover(false);
+            }}
+            className="flex items-center gap-1.5 border border-[#DCD4C8] bg-[#F5F1EB] px-2.5 py-1 text-xs text-[#1C1917] transition-colors hover:border-[#1E4D3B]"
           >
-            {health.openrouter_configured
-              ? "OpenRouter: Live"
-              : "OpenRouter: Simulated Fallback"}
-          </span>
-        )}
+            <span className="max-w-[110px] truncate font-medium">
+              {session.displayName}
+            </span>
+            <span className="hidden font-mono text-[10px] text-[#57534E] md:inline">
+              ({roleDef.shortLabel})
+            </span>
+            <ChevronDown className="h-3 w-3 text-[#57534E]" />
+          </button>
+
+          {showRoleMenu && (
+            <div className="absolute right-0 top-9 z-40 w-64 border border-[#DCD4C8] bg-[#FAF8F5] p-2 shadow-sm">
+              <div className="border-b border-[#DCD4C8] px-2 pb-2 pt-1">
+                <div className="text-xs font-semibold text-[#1C1917]">
+                  {session.displayName}
+                </div>
+                <div className="font-mono text-[10px] text-[#57534E]">
+                  {session.identifier} · {roleDef.label}
+                </div>
+              </div>
+
+              <div className="py-1.5">
+                <div className="px-2 pb-1 font-mono text-[10px] uppercase text-[#57534E]">
+                  Switch Workspace Role
+                </div>
+                {ROLE_ORDER.map((role) => {
+                  const def = ROLE_DEFINITIONS[role];
+                  const active = session.role === role;
+                  return (
+                    <button
+                      key={role}
+                      type="button"
+                      onClick={() => {
+                        onSwitchRole(role);
+                        setShowRoleMenu(false);
+                      }}
+                      className={`flex w-full items-center justify-between px-2 py-1.5 text-left text-xs ${
+                        active
+                          ? "bg-[#EAF1EE] font-semibold text-[#1E4D3B]"
+                          : "text-[#1C1917] hover:bg-[#EFE9E0]"
+                      }`}
+                    >
+                      <span>{def.label}</span>
+                      {active && (
+                        <span className="font-mono text-[10px]">ACTIVE</span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="border-t border-[#DCD4C8] pt-1.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowRoleMenu(false);
+                    onSignOut();
+                  }}
+                  className="flex w-full items-center gap-1.5 px-2 py-1.5 text-xs text-[#991B1B] hover:bg-[#FCECEC]"
+                >
+                  <LogOut className="h-3.5 w-3.5" />
+                  <span>Sign Out / Change Identity</span>
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
 
         <button
           type="button"
-          onClick={onRunDiffEval}
+          onClick={onRunPrimaryAction}
           disabled={isRunning || !health}
           className="inline-flex items-center gap-1.5 border border-[#1E4D3B] bg-[#1E4D3B] px-3 py-1.5 text-xs font-medium text-[#FAF8F5] transition-colors hover:bg-[#163B2D] disabled:cursor-not-allowed disabled:opacity-50"
         >
@@ -134,7 +219,7 @@ export function TopBar({
           ) : (
             <Play className="h-3.5 w-3.5 fill-current" />
           )}
-          <span>{isRunning ? "Evaluating..." : "Run Diff Eval"}</span>
+          <span>{isRunning ? "Running..." : primaryActionLabel}</span>
         </button>
 
         {/* Backend Endpoint Popover */}
@@ -175,6 +260,12 @@ export function TopBar({
                 Apply
               </button>
             </div>
+            {health && (
+              <div className="mt-2 font-mono text-[10px] text-[#57534E]">
+                OpenRouter:{" "}
+                {health.openrouter_configured ? "Live Key Active" : "Simulated Fallback"}
+              </div>
+            )}
             {healthError && (
               <p className="mt-2 border-t border-[#DCD4C8] pt-2 font-mono text-[11px] text-[#B45309]">
                 {healthError}

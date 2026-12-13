@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { AlertCircle, RefreshCw } from "lucide-react";
 import {
   DEFAULT_API_BASE_URL,
@@ -17,6 +17,12 @@ import {
   buildFaultConfigsFromState,
   createDefaultFaultState,
 } from "@/lib/export";
+import { BUILTIN_STUDENT_LABS } from "@/lib/labs";
+import {
+  faultConfigsToStateMap,
+  type LabDefinition,
+  type UserRole,
+} from "@/lib/roles";
 import type {
   CandidateInfo,
   CIGateRequest,
@@ -28,17 +34,71 @@ import type {
   RunSummary,
   SweepRunResult,
 } from "@/lib/types";
+import { ArchitectWorkspace } from "./ArchitectWorkspace";
 import { DiffInspector } from "./DiffInspector";
+import { LoginGate } from "./LoginGate";
+import { useSession } from "./SessionContext";
+import { StudentWorkspace } from "./StudentWorkspace";
 import { StudioSidebar } from "./StudioSidebar";
 import { SuitesAndHistory } from "./SuitesAndHistory";
 import { SweepWorkspace } from "./SweepWorkspace";
+import { TeacherWorkspace } from "./TeacherWorkspace";
 import { TopBar, type StudioTab } from "./TopBar";
 
 const API_URL_STORAGE_KEY = "evalforge_api_base_url";
 
+function getTabsForRole(role: UserRole): { id: StudioTab; label: string }[] {
+  if (role === "student") {
+    return [
+      { id: "student_lab", label: "Guided Lab Studio" },
+      { id: "sweep", label: "Stress Sweep Lab" },
+      { id: "history", label: "Lab History & Export" },
+    ];
+  }
+  if (role === "teacher") {
+    return [
+      { id: "teacher_desk", label: "Challenge Builder & Grading" },
+      { id: "studio", label: "Diff & Trace Inspector" },
+      { id: "history", label: "Run Ledger" },
+    ];
+  }
+  if (role === "architect") {
+    return [
+      { id: "architect_sla", label: "SLA & Stage Architecture" },
+      { id: "sweep", label: "Stress Sweep & Pareto" },
+      { id: "studio", label: "Diff & Trace Inspector" },
+      { id: "history", label: "Run History" },
+    ];
+  }
+  return [
+    { id: "studio", label: "Studio & Diff Inspector" },
+    { id: "sweep", label: "Stress Sweep & Pareto" },
+    { id: "history", label: "Test Suites & History" },
+  ];
+}
+
+function getDefaultTabForRole(role: UserRole): StudioTab {
+  if (role === "student") return "student_lab";
+  if (role === "teacher") return "teacher_desk";
+  if (role === "architect") return "architect_sla";
+  return "studio";
+}
+
 export function EvalForgeStudio() {
+  const {
+    session,
+    hydrated,
+    signIn,
+    quickDemoLogin,
+    switchRole,
+    signOut,
+    teacherChallenges,
+    addTeacherChallenge,
+    removeTeacherChallenge,
+  } = useSession();
+
   const [apiBaseUrl, setApiBaseUrl] = useState<string>(DEFAULT_API_BASE_URL);
-  const [activeTab, setActiveTab] = useState<StudioTab>("studio");
+  const [activeTab, setActiveTab] = useState<StudioTab>("student_lab");
 
   const [health, setHealth] = useState<HealthResponse | null>(null);
   const [healthError, setHealthError] = useState<string | null>(null);
@@ -46,7 +106,10 @@ export function EvalForgeStudio() {
   const [presets, setPresets] = useState<PresetSpec[]>([]);
   const [runs, setRuns] = useState<RunSummary[]>([]);
 
-  // Studio & Pipeline Parameters
+  // Shared Studio & Lab Parameters
+  const [activeLabId, setActiveLabId] = useState<string>(
+    BUILTIN_STUDENT_LABS[0].id
+  );
   const [selectedCandidateIds, setSelectedCandidateIds] = useState<string[]>([]);
   const [numSamples, setNumSamples] = useState<number>(12);
   const [seed, setSeed] = useState<number>(42);
@@ -80,6 +143,15 @@ export function EvalForgeStudio() {
       setApiBaseUrl(saved);
     }
   }, []);
+
+  // Align active tab whenever the signed-in role changes
+  useEffect(() => {
+    if (!session) return;
+    const allowed = getTabsForRole(session.role).map((t) => t.id);
+    if (!allowed.includes(activeTab)) {
+      setActiveTab(getDefaultTabForRole(session.role));
+    }
+  }, [session, activeTab]);
 
   const bootstrapBackend = useCallback(async (baseUrl: string) => {
     try {
@@ -138,25 +210,45 @@ export function EvalForgeStudio() {
   const handleApplyPreset = (preset: PresetSpec) => {
     setActivePresetId(preset.preset_id);
     setNumSamples(preset.recommended_num_samples);
-    const nextState: FaultStateMap = {
-      gaussian_noise: { enabled: false, severity: 0.45, max_sigma: 2.6 },
-      packet_dropout: { enabled: false, severity: 0.25, max_drop_rate: 0.9 },
-      latency_spike: { enabled: false, severity: 0.5, max_spike_ms: 2100 },
-      schema_corruption: { enabled: false, severity: 0.4 },
-    };
-    for (const f of preset.faults) {
-      nextState[f.fault_type] = {
-        ...nextState[f.fault_type],
-        enabled: true,
-        severity: f.severity,
-      };
+    setFaultState(faultConfigsToStateMap(preset.faults));
+  };
+
+  const handleSelectLab = useCallback(
+    (lab: LabDefinition) => {
+      setActiveLabId(lab.id);
+      setActivePresetId(null);
+      setNumSamples(lab.numSamples);
+      setSeed(lab.seed);
+      setDeadlineMs(lab.deadlineMs);
+      setFaultState(faultConfigsToStateMap(lab.faults));
+      setCiThresholds(lab.rubric);
+      const availableIds = new Set(candidates.map((c) => c.candidate_id));
+      const filtered = lab.candidateIds.filter((id) => availableIds.has(id));
+      if (filtered.length > 0) {
+        setSelectedCandidateIds(filtered);
+      }
+    },
+    [candidates]
+  );
+
+  const handleSwitchRole = (role: UserRole) => {
+    switchRole(role);
+    setActiveTab(getDefaultTabForRole(role));
+    if (role === "student") {
+      handleSelectLab(BUILTIN_STUDENT_LABS[0]);
+    } else if (role === "engineer" && candidates.length > 0) {
+      setSelectedCandidateIds(candidates.map((c) => c.candidate_id));
     }
-    setFaultState(nextState);
   };
 
   const executeDiffEval = useCallback(
-    async (withBaseline: boolean, presetOverride?: PresetSpec) => {
-      if (selectedCandidateIds.length === 0) return;
+    async (withBaseline: boolean, presetOverride?: PresetSpec, stayOnTab = false) => {
+      const targetIds =
+        selectedCandidateIds.length > 0
+          ? selectedCandidateIds
+          : candidates.map((c) => c.candidate_id);
+      if (targetIds.length === 0) return;
+
       setIsRunning(true);
       setActionError(null);
       try {
@@ -169,7 +261,7 @@ export function EvalForgeStudio() {
 
         const basePromise = withBaseline
           ? runEvaluate(apiBaseUrl, {
-              candidate_ids: selectedCandidateIds,
+              candidate_ids: targetIds,
               faults: [],
               num_samples: samplesToRun,
               seed,
@@ -178,7 +270,7 @@ export function EvalForgeStudio() {
           : Promise.resolve(null);
 
         const faultPromise = runEvaluate(apiBaseUrl, {
-          candidate_ids: selectedCandidateIds,
+          candidate_ids: targetIds,
           faults: faultsToRun,
           num_samples: samplesToRun,
           seed,
@@ -208,7 +300,9 @@ export function EvalForgeStudio() {
           ciGate: gateRes,
         });
         setSelectedDiffCandidateId(gateTarget);
-        setActiveTab("studio");
+        if (!stayOnTab && session?.role !== "student" && session?.role !== "architect") {
+          setActiveTab("studio");
+        }
         await refreshRunsAndHealth();
       } catch (err) {
         setActionError(
@@ -220,6 +314,7 @@ export function EvalForgeStudio() {
     },
     [
       apiBaseUrl,
+      candidates,
       selectedCandidateIds,
       faultState,
       seed,
@@ -228,6 +323,7 @@ export function EvalForgeStudio() {
       activePresetId,
       ciThresholds,
       refreshRunsAndHealth,
+      session?.role,
     ]
   );
 
@@ -336,7 +432,7 @@ export function EvalForgeStudio() {
           ciGate: gate,
         });
         setSelectedDiffCandidateId(detail.recommended_candidate_id);
-        setActiveTab("studio");
+        setActiveTab(session?.role === "student" ? "student_lab" : "studio");
       }
     } catch (err) {
       setActionError(
@@ -347,9 +443,53 @@ export function EvalForgeStudio() {
     }
   };
 
+  const roleTabs = useMemo(
+    () => (session ? getTabsForRole(session.role) : []),
+    [session]
+  );
+
+  // Hydration-safe initial frame matching #F5F1EB canvas
+  if (!hydrated) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-[#F5F1EB] font-mono text-xs text-[#57534E]">
+        Loading EvalForge studio...
+      </div>
+    );
+  }
+
+  if (!session) {
+    return (
+      <LoginGate
+        health={health}
+        apiBaseUrl={apiBaseUrl}
+        onSignIn={(role, name, id) => {
+          signIn(role, name, id);
+          setActiveTab(getDefaultTabForRole(role));
+          if (role === "student") {
+            handleSelectLab(BUILTIN_STUDENT_LABS[0]);
+          }
+        }}
+        onQuickDemoLogin={(role) => {
+          quickDemoLogin(role);
+          setActiveTab(getDefaultTabForRole(role));
+          if (role === "student") {
+            handleSelectLab(BUILTIN_STUDENT_LABS[0]);
+          }
+        }}
+      />
+    );
+  }
+
+  const primaryActionLabel =
+    session.role === "student" ? "Run Lab Eval" : "Run Diff Eval";
+
   return (
     <div className="flex min-h-screen flex-col bg-[#F5F1EB] text-[#1C1917]">
       <TopBar
+        session={session}
+        onSwitchRole={handleSwitchRole}
+        onSignOut={signOut}
+        tabs={roleTabs}
         activeTab={activeTab}
         onTabChange={setActiveTab}
         health={health}
@@ -357,7 +497,8 @@ export function EvalForgeStudio() {
         apiBaseUrl={apiBaseUrl}
         onApiBaseUrlChange={handleApiBaseUrlChange}
         onRefreshHealth={() => void bootstrapBackend(apiBaseUrl)}
-        onRunDiffEval={() => void executeDiffEval(true)}
+        onRunPrimaryAction={() => void executeDiffEval(true, undefined, true)}
+        primaryActionLabel={primaryActionLabel}
         isRunning={isRunning}
       />
 
@@ -398,8 +539,69 @@ export function EvalForgeStudio() {
         </div>
       )}
 
-      {/* Active Workspace View */}
+      {/* Role-Adaptive Active View */}
       <div className="flex flex-1 flex-col lg:flex-row">
+        {activeTab === "student_lab" && (
+          <StudentWorkspace
+            session={session}
+            teacherChallenges={teacherChallenges}
+            activeLabId={activeLabId}
+            onSelectLab={handleSelectLab}
+            candidates={candidates}
+            selectedCandidateIds={selectedCandidateIds}
+            onToggleCandidate={handleToggleCandidate}
+            numSamples={numSamples}
+            onNumSamplesChange={setNumSamples}
+            seed={seed}
+            onSeedChange={setSeed}
+            deadlineMs={deadlineMs}
+            onDeadlineMsChange={setDeadlineMs}
+            faultState={faultState}
+            onFaultStateChange={(next) => {
+              setActivePresetId(null);
+              setFaultState(next);
+            }}
+            ciThresholds={ciThresholds}
+            diffBundle={diffBundle}
+            selectedDiffCandidateId={selectedDiffCandidateId}
+            onSelectDiffCandidateId={setSelectedDiffCandidateId}
+            onRunDiffEval={() => executeDiffEval(true, undefined, true)}
+            onRerunCiGate={handleRerunCiGate}
+            isRunning={isRunning}
+            isRunningGate={isRunningGate}
+            backendOnline={Boolean(health)}
+          />
+        )}
+
+        {activeTab === "teacher_desk" && (
+          <TeacherWorkspace
+            session={session}
+            apiBaseUrl={apiBaseUrl}
+            candidates={candidates}
+            runs={runs}
+            teacherChallenges={teacherChallenges}
+            onAddChallenge={addTeacherChallenge}
+            onRemoveChallenge={removeTeacherChallenge}
+            onRefreshRuns={refreshRunsAndHealth}
+            onInspectRun={handleInspectRun}
+            backendOnline={Boolean(health)}
+          />
+        )}
+
+        {activeTab === "architect_sla" && (
+          <ArchitectWorkspace
+            session={session}
+            candidates={candidates}
+            presets={presets}
+            diffBundle={diffBundle}
+            sweepResult={sweepResult}
+            onRunPresetDiff={(preset) => executeDiffEval(true, preset, true)}
+            onOpenSweepTab={() => setActiveTab("sweep")}
+            isRunning={isRunning}
+            backendOnline={Boolean(health)}
+          />
+        )}
+
         {activeTab === "studio" && (
           <>
             <StudioSidebar

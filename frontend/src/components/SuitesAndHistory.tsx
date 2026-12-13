@@ -218,7 +218,7 @@ export function SuitesAndHistory({
                       </span>
                     </td>
                     <td className="px-3.5 py-2 font-mono text-[11px] tabular-nums text-[#57534E]">
-                      {new Date(run.created_at).toLocaleString()}
+                      {run.created_at.slice(0, 19).replace("T", " ")} UTC
                     </td>
                     <td className="px-3.5 py-2 font-mono text-[11px] text-[#1E4D3B]">
                       {run.recommended_candidate_id ?? "—"}

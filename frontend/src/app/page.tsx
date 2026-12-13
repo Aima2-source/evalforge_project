@@ -1,5 +1,10 @@
 import { EvalForgeStudio } from "@/components/EvalForgeStudio";
+import { SessionProvider } from "@/components/SessionContext";
 
 export default function HomePage() {
-  return <EvalForgeStudio />;
+  return (
+    <SessionProvider>
+      <EvalForgeStudio />
+    </SessionProvider>
+  );
 }
