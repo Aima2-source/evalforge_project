@@ -31,6 +31,7 @@ import type {
   FaultType,
 } from "@/lib/types";
 import { DiffInspector } from "./DiffInspector";
+import { SignalSwarmPanel } from "./SignalSwarmPanel";
 
 interface StudentWorkspaceProps {
   session: RoleSession;
@@ -57,6 +58,7 @@ interface StudentWorkspaceProps {
   isRunning: boolean;
   isRunningGate: boolean;
   backendOnline: boolean;
+  swarmPulseKey: number;
 }
 
 const FAULT_ORDER: FaultType[] = [
@@ -91,6 +93,7 @@ export function StudentWorkspace({
   isRunning,
   isRunningGate,
   backendOnline,
+  swarmPulseKey,
 }: StudentWorkspaceProps) {
   const [language, setLanguage] = useState<"en" | "ur">("en");
   const [studioTab, setStudioTab] = useState<"waveform" | "prompt">("waveform");
@@ -755,6 +758,14 @@ export function StudentWorkspace({
             </div>
           </div>
         </section>
+
+        {/* Collapsible 3D Signal Swarm Topology Visualizer */}
+        <SignalSwarmPanel
+          activeFaults={activeFaults}
+          pulseKey={swarmPulseKey}
+          isEvaluating={isRunning}
+          diffBundle={diffBundle}
+        />
 
         {/* Bilingual Step-by-Step Concept Explainer */}
         <section className="border border-[#DCD4C8] bg-[#FAF8F5]">

@@ -533,7 +533,7 @@ export function DiffInspector({
       initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
-      className="flex-1 space-y-5 overflow-y-auto p-4 lg:p-6"
+      className="flex-1 space-y-5 p-4 lg:p-6"
     >
       {/* RANK & GRADE BADGE HEADER */}
       <section className="border border-[#2C2825] bg-[#141312] p-5 text-[#F5F1EB]">

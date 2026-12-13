@@ -4,7 +4,6 @@ import "./globals.css";
 
 const playfairDisplay = Playfair_Display({
   subsets: ["latin"],
-  weight: ["700", "800", "900"],
   style: ["normal", "italic"],
   variable: "--font-display",
   display: "swap",
@@ -12,14 +11,12 @@ const playfairDisplay = Playfair_Display({
 
 const inter = Inter({
   subsets: ["latin"],
-  weight: ["400", "500", "600", "700"],
   variable: "--font-sans",
   display: "swap",
 });
 
 const jetbrainsMono = JetBrains_Mono({
   subsets: ["latin"],
-  weight: ["400", "500", "600", "700"],
   variable: "--font-mono",
   display: "swap",
 });

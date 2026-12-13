@@ -38,6 +38,7 @@ import { ArchitectWorkspace } from "./ArchitectWorkspace";
 import { DiffInspector } from "./DiffInspector";
 import { LoginGate } from "./LoginGate";
 import { useSession } from "./SessionContext";
+import { SignalSwarmPanel } from "./SignalSwarmPanel";
 import { StudentWorkspace } from "./StudentWorkspace";
 import { StudioSidebar } from "./StudioSidebar";
 import { SuitesAndHistory } from "./SuitesAndHistory";
@@ -134,6 +135,7 @@ export function EvalForgeStudio() {
   const [sweepResult, setSweepResult] = useState<SweepRunResult | null>(null);
   const [isRunning, setIsRunning] = useState<boolean>(false);
   const [isRunningGate, setIsRunningGate] = useState<boolean>(false);
+  const [swarmPulseKey, setSwarmPulseKey] = useState<number>(0);
   const [suiteProgress, setSuiteProgress] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
 
@@ -251,6 +253,7 @@ export function EvalForgeStudio() {
 
       setIsRunning(true);
       setActionError(null);
+      setSwarmPulseKey((k) => k + 1);
       try {
         const faultsToRun = presetOverride
           ? presetOverride.faults.map((f) => ({ ...f, seed }))
@@ -299,6 +302,7 @@ export function EvalForgeStudio() {
           faulted: faultRes,
           ciGate: gateRes,
         });
+        setSwarmPulseKey((k) => k + 1);
         setSelectedDiffCandidateId(gateTarget);
         if (!stayOnTab && session?.role !== "student" && session?.role !== "architect") {
           setActiveTab("studio");
@@ -570,6 +574,7 @@ export function EvalForgeStudio() {
             isRunning={isRunning}
             isRunningGate={isRunningGate}
             backendOnline={Boolean(health)}
+            swarmPulseKey={swarmPulseKey}
           />
         )}
 
@@ -630,14 +635,24 @@ export function EvalForgeStudio() {
               isRunning={isRunning}
               backendOnline={Boolean(health)}
             />
-            <DiffInspector
-              bundle={diffBundle}
-              selectedCandidateId={selectedDiffCandidateId}
-              onSelectCandidateId={setSelectedDiffCandidateId}
-              ciThresholds={ciThresholds}
-              onRerunCiGate={(cid) => void handleRerunCiGate(cid)}
-              isRunningGate={isRunningGate}
-            />
+            <div className="flex flex-1 flex-col overflow-y-auto">
+              <div className="p-4 pb-0 lg:px-6 lg:pt-5">
+                <SignalSwarmPanel
+                  activeFaults={buildFaultConfigsFromState(faultState, seed)}
+                  pulseKey={swarmPulseKey}
+                  isEvaluating={isRunning}
+                  diffBundle={diffBundle}
+                />
+              </div>
+              <DiffInspector
+                bundle={diffBundle}
+                selectedCandidateId={selectedDiffCandidateId}
+                onSelectCandidateId={setSelectedDiffCandidateId}
+                ciThresholds={ciThresholds}
+                onRerunCiGate={(cid) => void handleRerunCiGate(cid)}
+                isRunningGate={isRunningGate}
+              />
+            </div>
           </>
         )}
 
