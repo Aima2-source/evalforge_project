@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { MotionConfig } from "framer-motion";
 import { AlertCircle, RefreshCw } from "lucide-react";
 import {
   DEFAULT_API_BASE_URL,
@@ -36,6 +37,7 @@ import type {
 } from "@/lib/types";
 import { ArchitectWorkspace } from "./ArchitectWorkspace";
 import { DiffInspector } from "./DiffInspector";
+import { FluidSignalRibbon } from "./FluidSignalRibbon";
 import { LoginGate } from "./LoginGate";
 import { useSession } from "./SessionContext";
 import { SignalSwarmPanel } from "./SignalSwarmPanel";
@@ -463,24 +465,26 @@ export function EvalForgeStudio() {
 
   if (!session) {
     return (
-      <LoginGate
-        health={health}
-        apiBaseUrl={apiBaseUrl}
-        onSignIn={(role, name, id) => {
-          signIn(role, name, id);
-          setActiveTab(getDefaultTabForRole(role));
-          if (role === "student") {
-            handleSelectLab(BUILTIN_STUDENT_LABS[0]);
-          }
-        }}
-        onQuickDemoLogin={(role) => {
-          quickDemoLogin(role);
-          setActiveTab(getDefaultTabForRole(role));
-          if (role === "student") {
-            handleSelectLab(BUILTIN_STUDENT_LABS[0]);
-          }
-        }}
-      />
+      <MotionConfig reducedMotion="user">
+        <LoginGate
+          health={health}
+          apiBaseUrl={apiBaseUrl}
+          onSignIn={(role, name, id) => {
+            signIn(role, name, id);
+            setActiveTab(getDefaultTabForRole(role));
+            if (role === "student") {
+              handleSelectLab(BUILTIN_STUDENT_LABS[0]);
+            }
+          }}
+          onQuickDemoLogin={(role) => {
+            quickDemoLogin(role);
+            setActiveTab(getDefaultTabForRole(role));
+            if (role === "student") {
+              handleSelectLab(BUILTIN_STUDENT_LABS[0]);
+            }
+          }}
+        />
+      </MotionConfig>
     );
   }
 
@@ -488,6 +492,7 @@ export function EvalForgeStudio() {
     session.role === "student" ? "Run Lab Eval" : "Run Diff Eval";
 
   return (
+    <MotionConfig reducedMotion="user">
     <div className="flex min-h-screen flex-col bg-[#F5F1EB] text-[#1C1917]">
       <TopBar
         session={session}
@@ -635,8 +640,12 @@ export function EvalForgeStudio() {
               isRunning={isRunning}
               backendOnline={Boolean(health)}
             />
-            <div className="flex flex-1 flex-col overflow-y-auto">
-              <div className="p-4 pb-0 lg:px-6 lg:pt-5">
+            <div className="relative flex flex-1 flex-col overflow-y-auto">
+              <FluidSignalRibbon
+                variant="studio"
+                className="absolute inset-x-0 top-0 z-0 h-56 opacity-70"
+              />
+              <div className="relative z-10 p-4 pb-0 lg:px-6 lg:pt-5">
                 <SignalSwarmPanel
                   activeFaults={buildFaultConfigsFromState(faultState, seed)}
                   pulseKey={swarmPulseKey}
@@ -644,14 +653,16 @@ export function EvalForgeStudio() {
                   diffBundle={diffBundle}
                 />
               </div>
-              <DiffInspector
-                bundle={diffBundle}
-                selectedCandidateId={selectedDiffCandidateId}
-                onSelectCandidateId={setSelectedDiffCandidateId}
-                ciThresholds={ciThresholds}
-                onRerunCiGate={(cid) => void handleRerunCiGate(cid)}
-                isRunningGate={isRunningGate}
-              />
+              <div className="relative z-10 flex-1">
+                <DiffInspector
+                  bundle={diffBundle}
+                  selectedCandidateId={selectedDiffCandidateId}
+                  onSelectCandidateId={setSelectedDiffCandidateId}
+                  ciThresholds={ciThresholds}
+                  onRerunCiGate={(cid) => void handleRerunCiGate(cid)}
+                  isRunningGate={isRunningGate}
+                />
+              </div>
             </div>
           </>
         )}
@@ -685,5 +696,6 @@ export function EvalForgeStudio() {
         )}
       </div>
     </div>
+    </MotionConfig>
   );
 }

@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { motion } from "framer-motion";
+import { motion, useReducedMotion } from "framer-motion";
 import {
   BookOpen,
   CheckCircle2,
@@ -32,6 +32,7 @@ import type {
   FaultType,
 } from "@/lib/types";
 import { DiffInspector } from "./DiffInspector";
+import { FluidSignalRibbon } from "./FluidSignalRibbon";
 import { SignalSwarmPanel } from "./SignalSwarmPanel";
 
 interface StudentWorkspaceProps {
@@ -96,6 +97,7 @@ export function StudentWorkspace({
   backendOnline,
   swarmPulseKey,
 }: StudentWorkspaceProps) {
+  const shouldReduceMotion = useReducedMotion();
   const [language, setLanguage] = useState<"en" | "ur">("en");
   const [studioTab, setStudioTab] = useState<"waveform" | "prompt">("waveform");
   const [previewSampleIdx, setPreviewSampleIdx] = useState<number>(1);
@@ -552,7 +554,7 @@ export function StudentWorkspace({
               <button
                 type="button"
                 onClick={() => setShowAdvancedFaultParams((v) => !v)}
-                className="font-mono text-[10px] text-[#1E4D3B] hover:underline"
+                className="font-mono text-[10px] text-[#8C3B2B] hover:underline"
               >
                 {showAdvancedFaultParams ? "Hide params" : "Advanced params"}
               </button>
@@ -563,11 +565,13 @@ export function StudentWorkspace({
                 const meta = FAULT_META[faultType];
                 const state = faultState[faultType];
                 return (
-                  <div
+                  <motion.div
                     key={faultType}
-                    className={`border p-2.5 ${
+                    whileHover={shouldReduceMotion ? undefined : { y: -2 }}
+                    transition={{ type: "spring", stiffness: 380, damping: 26 }}
+                    className={`border p-2.5 transition-colors ${
                       state.enabled
-                        ? "border-[#E8C9A6] bg-[#FBF1E6]/55"
+                        ? "border-[#8C3B2B]/55 bg-[#FBF1E6]/70"
                         : "border-[#DCD4C8] bg-[#F5F1EB]/60"
                     }`}
                   >
@@ -623,7 +627,7 @@ export function StudentWorkspace({
                         )}
                       </div>
                     )}
-                  </div>
+                  </motion.div>
                 );
               })}
             </div>
@@ -645,27 +649,33 @@ export function StudentWorkspace({
       </aside>
 
       {/* RIGHT STUDENT LEARNING & DIFF PANE */}
-      <main className="flex-1 space-y-5 overflow-y-auto p-4 lg:p-6">
+      <main className="relative flex-1 overflow-y-auto p-4 lg:p-6">
+        <FluidSignalRibbon
+          variant="studio"
+          className="absolute inset-x-0 top-0 z-0 h-56 opacity-75"
+        />
+        <div className="relative z-10 space-y-5">
         {/* Interactive Bento-Box Guided Lab Selector */}
         <section>
           <div className="mb-2.5 flex items-center justify-between font-mono text-[10px] uppercase tracking-[0.18em] text-[#57534E]">
             <span>Bento Lab Modules · Select to Load Parameters & Fault Preset</span>
             <span>{allLabs.length} Modules</span>
           </div>
-          <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+          <div className="diff-perspective-stage grid grid-cols-1 gap-3.5 md:grid-cols-3">
             {allLabs.map((lab, index) => {
               const selected = lab.id === activeLab.id;
+              const restRotate = index % 3 === 0 ? -0.6 : index % 3 === 1 ? 0.6 : -0.4;
               const palette =
                 lab.source === "teacher"
-                  ? "bg-[#EFE9E0] text-[#1C1917] border-[#C6BCB0]"
+                  ? "bg-[#EAE3D9] text-[#1C1917] border-[#C6BCB0]"
                   : index % 3 === 0
                     ? "bg-[#1E4D3B] text-[#FAF8F5] border-[#163B2D]"
                     : index % 3 === 1
                       ? "bg-[#D99B26] text-[#181615] border-[#B47D19]"
-                      : "bg-[#6E261C] text-[#FAF8F5] border-[#541C14]";
+                      : "bg-[#8C3B2B] text-[#FAF8F5] border-[#6E261C]";
               const badgeCls =
                 lab.source === "teacher"
-                  ? "bg-[#6E261C] text-[#FAF8F5]"
+                  ? "bg-[#8C3B2B] text-[#FAF8F5]"
                   : index % 3 === 1
                     ? "bg-[#181615] text-[#FAF8F5]"
                     : "bg-[#FAF8F5] text-[#181615]";
@@ -674,13 +684,25 @@ export function StudentWorkspace({
                 <motion.button
                   key={lab.id}
                   type="button"
-                  whileHover={{ y: -3, scale: 1.01 }}
-                  whileTap={{ scale: 0.985 }}
-                  transition={{ type: "spring", stiffness: 380, damping: 24 }}
+                  initial={shouldReduceMotion ? false : { opacity: 0, y: 12 }}
+                  whileInView={{ opacity: 1, y: 0 }}
+                  viewport={{ once: true, amount: "some" }}
+                  animate={
+                    shouldReduceMotion
+                      ? undefined
+                      : { rotate: selected ? 0 : restRotate }
+                  }
+                  whileHover={
+                    shouldReduceMotion
+                      ? undefined
+                      : { y: -4, rotate: 0, scale: 1.012 }
+                  }
+                  whileTap={shouldReduceMotion ? undefined : { scale: 0.985 }}
+                  transition={{ type: "spring", stiffness: 360, damping: 24 }}
                   onClick={() => handleSelectLabTemplate(lab)}
-                  className={`${palette} flex flex-col justify-between border p-4 text-left transition-shadow ${
+                  className={`${palette} flex flex-col justify-between border p-4 text-left shadow-[0_10px_24px_-16px_rgba(28,25,23,0.35)] ${
                     selected
-                      ? "ring-2 ring-[#181615] ring-offset-2 ring-offset-[#F5F1EB]"
+                      ? "ring-2 ring-[#1C1917] ring-offset-2 ring-offset-[#F5F1EB]"
                       : ""
                   }`}
                 >
@@ -900,6 +922,7 @@ export function StudentWorkspace({
             onRerunCiGate={(cid) => void onRerunCiGate(cid)}
             isRunningGate={isRunningGate}
           />
+        </div>
         </div>
       </main>
     </div>

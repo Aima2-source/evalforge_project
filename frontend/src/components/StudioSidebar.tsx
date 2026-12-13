@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { motion } from "framer-motion";
 import {
   AlertTriangle,
   CheckSquare,
@@ -630,11 +631,13 @@ export function StudioSidebar({
               const state = faultState[faultType];
 
               return (
-                <div
+                <motion.div
                   key={faultType}
+                  whileHover={{ y: -2 }}
+                  transition={{ type: "spring", stiffness: 360, damping: 26 }}
                   className={`border p-2.5 transition-colors ${
                     state.enabled
-                      ? "border-[#E8C9A6] bg-[#FBF1E6]/50"
+                      ? "border-[#8C3B2B]/55 bg-[#FBF1E6]/60"
                       : "border-[#DCD4C8] bg-[#F5F1EB]/60"
                   }`}
                 >
@@ -704,7 +707,7 @@ export function StudioSidebar({
                       )}
                     </div>
                   )}
-                </div>
+                </motion.div>
               );
             })}
           </div>
