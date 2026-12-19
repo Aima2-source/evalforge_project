@@ -11,6 +11,9 @@ import {
   fetchPresets,
   fetchRunById,
   fetchRuns,
+  isLocalhostUrl,
+  normalizeApiBaseUrl,
+  resolveApiBaseUrl,
   runEvaluate,
   runSweep,
 } from "@/lib/api";
@@ -101,6 +104,7 @@ export function EvalForgeStudio() {
   } = useSession();
 
   const [apiBaseUrl, setApiBaseUrl] = useState<string>(DEFAULT_API_BASE_URL);
+  const [hasResolvedApiUrl, setHasResolvedApiUrl] = useState<boolean>(false);
   const [activeTab, setActiveTab] = useState<StudioTab>("student_lab");
 
   const [health, setHealth] = useState<HealthResponse | null>(null);
@@ -142,10 +146,20 @@ export function EvalForgeStudio() {
   const [actionError, setActionError] = useState<string | null>(null);
 
   useEffect(() => {
-    const saved = window.localStorage.getItem(API_URL_STORAGE_KEY);
-    if (saved) {
+    const runtimeDefault = resolveApiBaseUrl();
+    const savedRaw = window.localStorage.getItem(API_URL_STORAGE_KEY);
+    const saved = savedRaw ? normalizeApiBaseUrl(savedRaw) : "";
+    const isDeployedHost = !isLocalhostUrl(window.location.origin);
+
+    if (saved && !(isDeployedHost && isLocalhostUrl(saved))) {
       setApiBaseUrl(saved);
+    } else {
+      if (saved && isDeployedHost && isLocalhostUrl(saved)) {
+        window.localStorage.removeItem(API_URL_STORAGE_KEY);
+      }
+      setApiBaseUrl(runtimeDefault);
     }
+    setHasResolvedApiUrl(true);
   }, []);
 
   // Align active tab whenever the signed-in role changes
@@ -184,8 +198,9 @@ export function EvalForgeStudio() {
   }, []);
 
   useEffect(() => {
+    if (!hasResolvedApiUrl) return;
     void bootstrapBackend(apiBaseUrl);
-  }, [apiBaseUrl, bootstrapBackend]);
+  }, [apiBaseUrl, bootstrapBackend, hasResolvedApiUrl]);
 
   const refreshRunsAndHealth = useCallback(async () => {
     try {
@@ -201,8 +216,10 @@ export function EvalForgeStudio() {
   }, [apiBaseUrl]);
 
   const handleApiBaseUrlChange = (nextUrl: string) => {
-    window.localStorage.setItem(API_URL_STORAGE_KEY, nextUrl);
-    setApiBaseUrl(nextUrl);
+    const normalized = normalizeApiBaseUrl(nextUrl);
+    if (!normalized) return;
+    window.localStorage.setItem(API_URL_STORAGE_KEY, normalized);
+    setApiBaseUrl(normalized);
   };
 
   const handleToggleCandidate = (id: string) => {
@@ -518,10 +535,17 @@ export function EvalForgeStudio() {
             <AlertCircle className="h-4 w-4 text-[#B45309]" />
             <span>
               FastAPI backend is unreachable at{" "}
-              <code className="font-mono font-semibold">{apiBaseUrl}</code>. Start it with{" "}
-              <code className="border border-[#E8C9A6] bg-[#FAF8F5] px-1.5 py-0.5 font-mono text-[11px]">
-                cd backend; .\.venv\Scripts\uvicorn.exe app.main:app --reload --port 8000
-              </code>
+              <code className="font-mono font-semibold">{apiBaseUrl}</code>.{" "}
+              {isLocalhostUrl(apiBaseUrl) ? (
+                <>
+                  Start it with{" "}
+                  <code className="border border-[#E8C9A6] bg-[#FAF8F5] px-1.5 py-0.5 font-mono text-[11px]">
+                    cd backend; .\.venv\Scripts\uvicorn.exe app.main:app --reload --port 8000
+                  </code>
+                </>
+              ) : (
+                <>Verify backend health at /api/v1/health or check CORS settings.</>
+              )}
             </span>
           </div>
           <button

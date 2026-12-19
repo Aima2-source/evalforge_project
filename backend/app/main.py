@@ -31,9 +31,18 @@ def create_app(
         version=resolved_settings.app_version,
         description="Deterministic fault-injection, stress-sweeping, and Pareto evaluation engine.",
     )
+    allowed_origins = list(
+        dict.fromkeys(
+            [
+                *resolved_settings.cors_origins,
+                "https://evalforge-frontend-zeta.vercel.app",
+            ]
+        )
+    )
+
     app.add_middleware(
         CORSMiddleware,
-        allow_origins=resolved_settings.cors_origins,
+        allow_origins=allowed_origins,
         allow_credentials=True,
         allow_methods=["*"],
         allow_headers=["*"],

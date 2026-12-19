@@ -22,6 +22,21 @@ def test_health_and_cors_headers() -> None:
     assert body["openrouter_configured"] is False
     assert res_v1.headers.get("access-control-allow-origin") == "http://localhost:3000"
 
+    vercel_origin = "https://evalforge-frontend-zeta.vercel.app"
+    res_vercel = client.get("/api/v1/health", headers={"Origin": vercel_origin})
+    assert res_vercel.status_code == 200
+    assert res_vercel.headers.get("access-control-allow-origin") == vercel_origin
+
+    preflight = client.options(
+        "/api/v1/evaluate",
+        headers={
+            "Origin": vercel_origin,
+            "Access-Control-Request-Method": "POST",
+        },
+    )
+    assert preflight.status_code == 200
+    assert preflight.headers.get("access-control-allow-origin") == vercel_origin
+
     res_root = client.get("/health")
     assert res_root.status_code == 200
     assert res_root.json()["status"] == "ok"

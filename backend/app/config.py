@@ -28,7 +28,12 @@ class Settings(BaseSettings):
     app_name: str = "EvalForge API"
     app_version: str = "0.1.0"
     api_v1_prefix: str = "/api/v1"
-    cors_origins: list[str] = Field(default_factory=lambda: ["http://localhost:3000"])
+    cors_origins: list[str] = Field(
+        default_factory=lambda: [
+            "http://localhost:3000",
+            "https://evalforge-frontend-zeta.vercel.app",
+        ]
+    )
 
     openrouter_api_key: str = ""
     openrouter_base_url: str = "https://openrouter.ai/api/v1"

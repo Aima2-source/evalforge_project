@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   Activity,
   ChevronDown,
@@ -16,6 +16,7 @@ import {
   type RoleSession,
   type UserRole,
 } from "@/lib/roles";
+import { DEFAULT_API_BASE_URL } from "@/lib/api";
 import type { HealthResponse } from "@/lib/types";
 
 export type StudioTab =
@@ -62,6 +63,10 @@ export function TopBar({
   const [showUrlPopover, setShowUrlPopover] = useState(false);
   const [showRoleMenu, setShowRoleMenu] = useState(false);
   const [draftUrl, setDraftUrl] = useState(apiBaseUrl);
+
+  useEffect(() => {
+    setDraftUrl(apiBaseUrl);
+  }, [apiBaseUrl]);
 
   const roleDef = ROLE_DEFINITIONS[session.role];
   const roleBadgeColor =
@@ -260,7 +265,7 @@ export function TopBar({
                 value={draftUrl}
                 onChange={(e) => setDraftUrl(e.target.value)}
                 className="w-full border border-[#DCD4C8] bg-[#F5F1EB] px-2 py-1 font-mono text-xs text-[#1C1917] focus:border-[#1E4D3B] focus:outline-none"
-                placeholder="http://localhost:8000/api/v1"
+                placeholder={DEFAULT_API_BASE_URL}
               />
               <button
                 type="button"
