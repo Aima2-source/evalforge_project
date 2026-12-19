@@ -74,6 +74,66 @@ class OpenRouterClient:
         token = self._settings.openrouter_api_key.strip()
         return bool(token and token.lower() != "your_key_here")
 
+    def _build_headers(self) -> dict[str, str]:
+        return {
+            "Authorization": f"Bearer {self._settings.openrouter_api_key.strip()}",
+            "Content-Type": "application/json",
+            "HTTP-Referer": "https://evalforge.local",
+            "X-Title": "EvalForge",
+        }
+
+    async def generate_chat_reply(
+        self,
+        messages: list[dict[str, str]],
+        model: str | None = None,
+        max_tokens: int = 380,
+    ) -> tuple[str | None, str, str | None]:
+        """Generate a plain-text chat completion across configured free OpenRouter models."""
+        candidates = (
+            [model]
+            if model
+            else list(reversed(self._settings.free_models or ["qwen/qwen-2.5-7b-instruct:free"]))
+        )
+        chosen_model = candidates[0]
+        if not self.has_live_key:
+            return None, chosen_model, "missing_api_key"
+
+        endpoint = f"{self.base_url}/chat/completions"
+        headers = self._build_headers()
+        timeout_s = min(12.0, max(3.0, self._settings.request_timeout_seconds))
+        last_reason = "openrouter_unavailable"
+
+        async with httpx.AsyncClient(timeout=timeout_s, transport=self._transport) as client:
+            for model_id in candidates:
+                chosen_model = model_id
+                payload = {
+                    "model": model_id,
+                    "temperature": 0.35,
+                    "max_tokens": max_tokens,
+                    "messages": messages,
+                }
+                try:
+                    response = await client.post(endpoint, headers=headers, json=payload)
+                except httpx.HTTPError as exc:
+                    last_reason = f"http_error:{type(exc).__name__}"
+                    continue
+
+                if response.status_code in {401, 402, 403}:
+                    return None, model_id, f"http_status_{response.status_code}"
+                if response.status_code == 429 or response.status_code >= 500 or response.status_code >= 400:
+                    last_reason = f"http_status_{response.status_code}"
+                    continue
+
+                try:
+                    body = response.json()
+                    text = str(body["choices"][0]["message"]["content"]).strip()
+                    if text:
+                        return text, model_id, None
+                except (KeyError, IndexError, TypeError, ValueError):
+                    last_reason = "malformed_chat_response"
+
+        return None, chosen_model, last_reason
+
     async def classify_telemetry(
         self,
         sample: EvalSample,
@@ -90,12 +150,7 @@ class OpenRouterClient:
             )
 
         endpoint = f"{self.base_url}/chat/completions"
-        headers = {
-            "Authorization": f"Bearer {self._settings.openrouter_api_key.strip()}",
-            "Content-Type": "application/json",
-            "HTTP-Referer": "https://evalforge.local",
-            "X-Title": "EvalForge",
-        }
+        headers = self._build_headers()
         messages = [
             {
                 "role": "system",

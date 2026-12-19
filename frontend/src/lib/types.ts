@@ -218,6 +218,36 @@ export interface HealthResponse {
   stored_runs: number;
 }
 
+export interface ChatMessageInput {
+  role: "user" | "assistant";
+  content: string;
+}
+
+export interface AssistantContext {
+  user_role?: string | null;
+  active_tab?: string | null;
+  active_lab_title?: string | null;
+  dataset_name?: string | null;
+  dataset_sample_count?: number | null;
+  active_faults?: string[];
+  last_recommended_candidate?: string | null;
+  last_accuracy?: number | null;
+  language?: "en" | "ur" | "auto";
+}
+
+export interface AssistantChatRequest {
+  message: string;
+  history?: ChatMessageInput[];
+  context?: AssistantContext;
+}
+
+export interface AssistantChatResponse {
+  reply: string;
+  mode: ExecutionMode;
+  model: string;
+  suggested_prompts: string[];
+}
+
 export type StoredRun = EvalRunResult | SweepRunResult;
 
 export interface FaultControlState {

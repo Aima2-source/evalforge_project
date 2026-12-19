@@ -1,4 +1,6 @@
 import type {
+  AssistantChatRequest,
+  AssistantChatResponse,
   CandidateInfo,
   CIGateRequest,
   CIGateResponse,
@@ -137,6 +139,16 @@ export function parseDataset(
   payload: DatasetParseRequest
 ): Promise<ParsedDatasetResponse> {
   return requestJson<ParsedDatasetResponse>(baseUrl, "/datasets/parse", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function sendAssistantChat(
+  baseUrl: string,
+  payload: AssistantChatRequest
+): Promise<AssistantChatResponse> {
+  return requestJson<AssistantChatResponse>(baseUrl, "/assistant/chat", {
     method: "POST",
     body: JSON.stringify(payload),
   });

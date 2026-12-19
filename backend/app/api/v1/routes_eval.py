@@ -4,6 +4,8 @@ import numpy as np
 from fastapi import APIRouter, Body, HTTPException, Query, Request
 
 from app.domain.schemas import (
+    AssistantChatRequest,
+    AssistantChatResponse,
     CandidateInfo,
     CandidateMetrics,
     CIGateCheck,
@@ -18,6 +20,7 @@ from app.domain.schemas import (
     SweepRequest,
     SweepRunResult,
 )
+from app.engine.assistant import answer_guide_chat
 from app.engine.custom_data import parse_uploaded_dataset
 from app.engine.registry import DEFAULT_PRESETS
 from app.storage.run_store import StoredRun
@@ -143,6 +146,20 @@ async def parse_dataset(payload: DatasetParseRequest) -> ParsedDatasetResponse:
         return parse_uploaded_dataset(filename=payload.filename, content=payload.content)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.post(
+    "/assistant/chat",
+    response_model=AssistantChatResponse,
+    summary="Beginner-friendly interactive assistant for operating EvalForge",
+)
+async def assistant_chat(
+    payload: AssistantChatRequest,
+    request: Request,
+) -> AssistantChatResponse:
+    """Answer user questions in Roman Urdu or English using OpenRouter with local guide fallback."""
+    client = getattr(request.app.state, "openrouter_client", None)
+    return await answer_guide_chat(payload, openrouter_client=client)
 
 
 @router.post("/evaluate", response_model=EvalRunResult, summary="Run candidate evaluation")

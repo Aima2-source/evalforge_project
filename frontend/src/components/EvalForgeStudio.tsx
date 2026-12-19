@@ -43,6 +43,7 @@ import type {
 import { ArchitectWorkspace } from "./ArchitectWorkspace";
 import { CustomDatasetBar } from "./CustomDatasetBar";
 import { DiffInspector } from "./DiffInspector";
+import { EvalForgeAssistant } from "./EvalForgeAssistant";
 import { FluidSignalRibbon } from "./FluidSignalRibbon";
 import { LoginGate } from "./LoginGate";
 import { useSession } from "./SessionContext";
@@ -524,6 +525,38 @@ export function EvalForgeStudio() {
     [session]
   );
 
+  const assistantContext = useMemo(() => {
+    const faults = buildFaultConfigsFromState(faultState, seed).map(
+      (f) => f.fault_type
+    );
+    const allLabs = [...teacherChallenges, ...BUILTIN_STUDENT_LABS];
+    const activeLab = allLabs.find((l) => l.id === activeLabId);
+    const recId = diffBundle?.faulted.recommended_candidate_id ?? null;
+    const recMetric = diffBundle?.faulted.candidate_metrics.find(
+      (m) => m.candidate_id === recId
+    );
+    return {
+      user_role: session?.role ?? "login_screen",
+      active_tab: session ? activeTab : "landing",
+      active_lab_title:
+        session?.role === "student" ? activeLab?.title ?? null : null,
+      dataset_name: uploadedDataset?.filename ?? null,
+      dataset_sample_count: uploadedDataset?.sample_count ?? null,
+      active_faults: faults,
+      last_recommended_candidate: recId,
+      last_accuracy: recMetric?.accuracy ?? null,
+    };
+  }, [
+    session,
+    activeTab,
+    activeLabId,
+    teacherChallenges,
+    uploadedDataset,
+    faultState,
+    seed,
+    diffBundle,
+  ]);
+
   // Hydration-safe initial frame matching #F5F1EB canvas
   if (!hydrated) {
     return (
@@ -533,9 +566,12 @@ export function EvalForgeStudio() {
     );
   }
 
-  if (!session) {
-    return (
-      <MotionConfig reducedMotion="user">
+  const primaryActionLabel =
+    session?.role === "student" ? "Run Lab Eval" : "Run Diff Eval";
+
+  return (
+    <MotionConfig reducedMotion="user">
+      {!session ? (
         <LoginGate
           health={health}
           apiBaseUrl={apiBaseUrl}
@@ -554,16 +590,8 @@ export function EvalForgeStudio() {
             }
           }}
         />
-      </MotionConfig>
-    );
-  }
-
-  const primaryActionLabel =
-    session.role === "student" ? "Run Lab Eval" : "Run Diff Eval";
-
-  return (
-    <MotionConfig reducedMotion="user">
-    <div className="flex min-h-screen flex-col bg-[#F5F1EB] text-[#1C1917]">
+      ) : (
+        <div className="flex min-h-screen flex-col bg-[#F5F1EB] text-[#1C1917]">
       <TopBar
         session={session}
         onSwitchRole={handleSwitchRole}
@@ -787,6 +815,14 @@ export function EvalForgeStudio() {
         )}
       </div>
     </div>
+      )}
+
+      {/* Floating Beginner Guide Chatbot (accessible across landing & all workspaces) */}
+      <EvalForgeAssistant
+        apiBaseUrl={apiBaseUrl}
+        backendOnline={Boolean(health)}
+        context={assistantContext}
+      />
     </MotionConfig>
   );
 }

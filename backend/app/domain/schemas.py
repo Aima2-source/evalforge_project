@@ -342,3 +342,49 @@ class HealthResponse(BaseModel):
     openrouter_configured: bool
     registered_candidates: int
     stored_runs: int
+
+
+class ChatMessageInput(BaseModel):
+    """Single message turn inside an assistant conversation."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    role: Literal["user", "assistant"]
+    content: str = Field(min_length=1, max_length=4000)
+
+
+class AssistantContext(BaseModel):
+    """Live frontend UI context sent to personalize EvalForge assistant help."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    user_role: str | None = None
+    active_tab: str | None = None
+    active_lab_title: str | None = None
+    dataset_name: str | None = None
+    dataset_sample_count: int | None = None
+    active_faults: list[str] = Field(default_factory=list)
+    last_recommended_candidate: str | None = None
+    last_accuracy: float | None = None
+    language: Literal["en", "ur", "auto"] = "auto"
+
+
+class AssistantChatRequest(BaseModel):
+    """Request payload for the beginner-friendly EvalForge assistant chatbot."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    message: str = Field(min_length=1, max_length=2000)
+    history: list[ChatMessageInput] = Field(default_factory=list, max_length=12)
+    context: AssistantContext = Field(default_factory=AssistantContext)
+
+
+class AssistantChatResponse(BaseModel):
+    """Response returned by the EvalForge guide chatbot."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    reply: str
+    mode: ExecutionMode
+    model: str
+    suggested_prompts: list[str] = Field(default_factory=list)

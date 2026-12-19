@@ -19,9 +19,10 @@ def create_app(
 ) -> FastAPI:
     """Construct and configure the FastAPI application with wired dependencies."""
     resolved_settings = settings or get_settings()
+    resolved_client = openrouter_client or OpenRouterClient(settings=resolved_settings)
     registry = build_default_registry(
         settings=resolved_settings,
-        openrouter_client=openrouter_client,
+        openrouter_client=resolved_client,
     )
     run_store = RunStore()
     runner = EvalRunner(registry=registry, run_store=run_store)
@@ -49,6 +50,7 @@ def create_app(
     )
 
     app.state.settings = resolved_settings
+    app.state.openrouter_client = resolved_client
     app.state.registry = registry
     app.state.run_store = run_store
     app.state.runner = runner
