@@ -105,10 +105,10 @@ function makeWelcomeEntry(role: string | null | undefined): ChatEntry {
     id: "welcome",
     role: "assistant",
     mode: "simulated_fallback",
-    model: "evalforge-guide",
+    model: "scoba-guide",
     content: onLanding
-      ? "Assalam-o-Alaikum! Main **EvalForge Guide Bot** hoon.\nAgar aapko samajh nahi aa raha ke ye app kya karti hai, kaunsa role select karein, ya apni **CSV/JSON file** kaise test karein — bas neeche sawal likhein ya quick button dabaein (Roman Urdu ya English dono mein pooch sakti hain)."
-      : "Assalam-o-Alaikum! Main **EvalForge Guide Bot** hoon.\nKisi bhi button, score (**Rank A**, **P95**, **Pareto**), ya **Upload CSV / JSON** ke baare mein seedha poochhein — main step-by-step guide karunga.",
+      ? "Assalam-o-Alaikum! Main **Scoba** hoon, aapka EvalForge AI guide.\nAgar aapko samajh nahi aa raha ke ye app kya karti hai, kaunsa role select karein, ya apni **CSV/JSON file** kaise test karein — bas neeche sawal likhein ya quick button dabaein (Roman Urdu ya English dono mein pooch sakti hain)."
+      : "Assalam-o-Alaikum! Main **Scoba** hoon, aapka EvalForge AI guide.\nKisi bhi button, score (**Rank A**, **P95**, **Pareto**), ya **Upload CSV / JSON** ke baare mein seedha poochhein — main step-by-step guide karunga.",
     suggestions: DEFAULT_STARTER_PROMPTS,
   };
 }
@@ -182,7 +182,7 @@ export function EvalForgeAssistant({
           role: "assistant",
           content: buildOfflineFallbackReply(trimmed, language),
           mode: "simulated_fallback",
-          model: "local-offline-guide",
+          model: "scoba-offline-guide",
           suggestions: DEFAULT_STARTER_PROMPTS.slice(0, 3),
         },
       ]);
@@ -218,7 +218,7 @@ export function EvalForgeAssistant({
       <AnimatePresence>
         {isOpen && (
           <motion.section
-            aria-label="EvalForge Beginner Guide Chatbot"
+            aria-label="Scoba — EvalForge AI Guide Chatbot"
             initial={shouldReduceMotion ? { opacity: 1 } : { opacity: 0, y: 14, scale: 0.98 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, y: 12, scale: 0.98 }}
@@ -233,7 +233,7 @@ export function EvalForgeAssistant({
                 </span>
                 <div>
                   <div className="font-mono text-xs font-semibold uppercase tracking-wider">
-                    EvalForge Guide Bot
+                    Scoba · AI Guide
                   </div>
                   <div className="font-mono text-[9px] text-[#A8A29E]">
                     {contextSummaryParts.join(" · ")}
@@ -310,8 +310,8 @@ export function EvalForgeAssistant({
                     {!isUser && msg.mode && (
                       <span className="mt-1 font-mono text-[9px] uppercase text-[#78716C]">
                         {msg.mode === "live"
-                          ? `AI Live (${msg.model ?? "OpenRouter"})`
-                          : "Built-in Beginner Guide"}
+                          ? `Scoba Live (${msg.model ?? "OpenRouter"})`
+                          : "Scoba Built-in Guide"}
                       </span>
                     )}
                   </div>
@@ -359,7 +359,7 @@ export function EvalForgeAssistant({
                 type="text"
                 value={draft}
                 onChange={(e) => setDraft(e.target.value)}
-                placeholder="Poochhein: CSV kaise test karun? Ya ye app kya hai?"
+                placeholder="Scoba se poochhein: CSV kaise test karun? Ya ye app kya hai?"
                 className="min-w-0 flex-1 border border-[#DCD4C8] bg-[#F5F1EB] px-2.5 py-1.5 text-xs text-[#1C1917] placeholder:text-[#78716C] focus:border-[#1E4D3B] focus:outline-none"
               />
               <button
@@ -389,7 +389,7 @@ export function EvalForgeAssistant({
         <MessageSquare className="h-4 w-4 text-[#D99B26]" />
         <div className="text-left leading-tight">
           <div className="font-mono text-[11px] font-semibold uppercase tracking-wider">
-            {isOpen ? "Close Help Bot" : "Guide Bot · Ask Help"}
+            {isOpen ? "Close Scoba" : "Scoba · Ask Help"}
           </div>
           <div className="font-mono text-[9px] text-[#D6D3D1]">
             Roman Urdu & English

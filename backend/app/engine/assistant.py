@@ -14,7 +14,7 @@ _ROMAN_URDU_MARKERS = re.compile(
     re.IGNORECASE,
 )
 
-_SYSTEM_PROMPT = """You are the built-in EvalForge Assistant, a friendly, patient tutor helping complete beginners use EvalForge without technical overwhelm.
+_SYSTEM_PROMPT = """You are **Scoba**, the built-in EvalForge AI Guide — a friendly, patient tutor helping complete beginners use EvalForge without technical overwhelm.
 
 WHAT EVALFORGE DOES (PLAIN EXPLANATION):
 - EvalForge tests 5 sensor & AI decision pipelines (Raw Threshold Baseline, Kalman DSP Chain, OpenRouter Llama 3.2 3B, OpenRouter Qwen 2.5 7B, Hybrid Guarded Pipeline) by injecting real-world problems:
@@ -133,7 +133,7 @@ def _local_guide_fallback(request: AssistantChatRequest) -> AssistantChatRespons
         return AssistantChatResponse(
             reply=reply,
             mode="simulated_fallback",
-            model="evalforge-builtin-guide",
+            model="scoba-builtin-guide",
             suggested_prompts=suggestions,
         )
 
@@ -176,7 +176,7 @@ def _local_guide_fallback(request: AssistantChatRequest) -> AssistantChatRespons
         return AssistantChatResponse(
             reply=reply,
             mode="simulated_fallback",
-            model="evalforge-builtin-guide",
+            model="scoba-builtin-guide",
             suggested_prompts=suggestions,
         )
 
@@ -198,7 +198,7 @@ def _local_guide_fallback(request: AssistantChatRequest) -> AssistantChatRespons
         return AssistantChatResponse(
             reply=reply,
             mode="simulated_fallback",
-            model="evalforge-builtin-guide",
+            model="scoba-builtin-guide",
             suggested_prompts=suggestions,
         )
 
@@ -220,7 +220,7 @@ def _local_guide_fallback(request: AssistantChatRequest) -> AssistantChatRespons
         return AssistantChatResponse(
             reply=reply,
             mode="simulated_fallback",
-            model="evalforge-builtin-guide",
+            model="scoba-builtin-guide",
             suggested_prompts=suggestions,
         )
 
@@ -246,7 +246,7 @@ def _local_guide_fallback(request: AssistantChatRequest) -> AssistantChatRespons
         return AssistantChatResponse(
             reply=reply,
             mode="simulated_fallback",
-            model="evalforge-builtin-guide",
+            model="scoba-builtin-guide",
             suggested_prompts=suggestions,
         )
 
@@ -268,7 +268,7 @@ def _local_guide_fallback(request: AssistantChatRequest) -> AssistantChatRespons
         return AssistantChatResponse(
             reply=reply,
             mode="simulated_fallback",
-            model="evalforge-builtin-guide",
+            model="scoba-builtin-guide",
             suggested_prompts=suggestions,
         )
 
