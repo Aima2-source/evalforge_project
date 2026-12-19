@@ -183,6 +183,7 @@ export interface CIGateRequest {
   min_accuracy: number;
   min_fault_survival_rate: number;
   max_p95_latency_ms: number;
+  run_data?: EvalRunResult | SweepRunResult | null;
 }
 
 export interface CIGateCheck {

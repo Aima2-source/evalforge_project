@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { MotionConfig } from "framer-motion";
 import { AlertCircle, RefreshCw } from "lucide-react";
 import {
@@ -38,6 +38,7 @@ import type {
   ParsedDatasetResponse,
   PresetSpec,
   RunSummary,
+  StoredRun,
   SweepRunResult,
 } from "@/lib/types";
 import { ArchitectWorkspace } from "./ArchitectWorkspace";
@@ -154,6 +155,7 @@ export function EvalForgeStudio() {
     useState<ParsedDatasetResponse | null>(null);
   const [isParsingDataset, setIsParsingDataset] = useState<boolean>(false);
   const [datasetError, setDatasetError] = useState<string | null>(null);
+  const cachedRunsRef = useRef<Record<string, StoredRun>>({});
 
   useEffect(() => {
     const runtimeDefault = resolveApiBaseUrl();
@@ -212,6 +214,44 @@ export function EvalForgeStudio() {
     void bootstrapBackend(apiBaseUrl);
   }, [apiBaseUrl, bootstrapBackend, hasResolvedApiUrl]);
 
+  const mergeSummariesWithCache = useCallback((serverList: RunSummary[]): RunSummary[] => {
+    const byId = new Map<string, RunSummary>();
+    for (const run of Object.values(cachedRunsRef.current)) {
+      const summaryText =
+        run.run_type === "evaluate"
+          ? `${run.num_samples} samples | faults=[${
+              run.faults.map((f) => f.fault_type).join(", ") || "clean"
+            }]`
+          : `sweep [${run.severities.join(", ")}] | faults=[${run.fault_types.join(", ")}]`;
+      byId.set(run.run_id, {
+        run_id: run.run_id,
+        run_type: run.run_type,
+        created_at: run.created_at,
+        candidate_count:
+          run.run_type === "evaluate"
+            ? run.candidate_metrics.length
+            : run.overall_pareto_frontier.length,
+        recommended_candidate_id: run.recommended_candidate_id,
+        summary: summaryText,
+      });
+    }
+    for (const item of serverList) {
+      byId.set(item.run_id, item);
+    }
+    return Array.from(byId.values()).sort(
+      (a, b) => Date.parse(b.created_at) - Date.parse(a.created_at)
+    );
+  }, []);
+
+  const cacheRuns = useCallback((items: (StoredRun | null | undefined)[]) => {
+    for (const item of items) {
+      if (item) {
+        cachedRunsRef.current[item.run_id] = item;
+      }
+    }
+    setRuns((prev) => mergeSummariesWithCache(prev));
+  }, [mergeSummariesWithCache]);
+
   const refreshRunsAndHealth = useCallback(async () => {
     try {
       const [h, runList] = await Promise.all([
@@ -219,11 +259,11 @@ export function EvalForgeStudio() {
         fetchRuns(apiBaseUrl),
       ]);
       setHealth(h);
-      setRuns(runList);
+      setRuns(mergeSummariesWithCache(runList));
     } catch {
       // Handled by main health check.
     }
-  }, [apiBaseUrl]);
+  }, [apiBaseUrl, mergeSummariesWithCache]);
 
   const handleApiBaseUrlChange = (nextUrl: string) => {
     const normalized = normalizeApiBaseUrl(nextUrl);
@@ -235,6 +275,7 @@ export function EvalForgeStudio() {
   const handleUploadDatasetFile = async (file: File) => {
     setIsParsingDataset(true);
     setDatasetError(null);
+    setActionError(null);
     try {
       if (file.size > 1_800_000) {
         throw new Error("File is too large (max ~1.8 MB for serverless upload).");
@@ -258,6 +299,7 @@ export function EvalForgeStudio() {
   const handleClearDataset = () => {
     setUploadedDataset(null);
     setDatasetError(null);
+    setActionError(null);
   };
 
   const handleToggleCandidate = (id: string) => {
@@ -351,6 +393,7 @@ export function EvalForgeStudio() {
           basePromise,
           faultPromise,
         ]);
+        cacheRuns([baselineRes, faultRes]);
 
         const gateTarget =
           faultRes.recommended_candidate_id ??
@@ -360,6 +403,7 @@ export function EvalForgeStudio() {
           ? await evaluateCiGate(apiBaseUrl, faultRes.run_id, {
               ...ciThresholds,
               candidate_id: gateTarget,
+              run_data: faultRes,
             })
           : null;
 
@@ -392,6 +436,7 @@ export function EvalForgeStudio() {
       deadlineMs,
       activePresetId,
       ciThresholds,
+      cacheRuns,
       refreshRunsAndHealth,
       session?.role,
       uploadedDataset,
@@ -406,6 +451,7 @@ export function EvalForgeStudio() {
       const gate = await evaluateCiGate(apiBaseUrl, diffBundle.faulted.run_id, {
         ...ciThresholds,
         candidate_id: candidateId,
+        run_data: diffBundle.faulted,
       });
       setDiffBundle({ ...diffBundle, ciGate: gate });
     } catch (err) {
@@ -440,6 +486,7 @@ export function EvalForgeStudio() {
         custom_samples: uploadedDataset?.samples ?? null,
         dataset_name: uploadedDataset?.filename ?? null,
       });
+      cacheRuns([result]);
       setSweepResult(result);
       await refreshRunsAndHealth();
     } catch (err) {
@@ -463,7 +510,7 @@ export function EvalForgeStudio() {
       for (let i = 0; i < presets.length; i++) {
         const preset = presets[i];
         setSuiteProgress(`Running ${i + 1}/${presets.length}: ${preset.name}`);
-        await runEvaluate(apiBaseUrl, {
+        const runRes = await runEvaluate(apiBaseUrl, {
           candidate_ids:
             selectedCandidateIds.length > 0 ? selectedCandidateIds : null,
           faults: preset.faults.map((f) => ({ ...f, seed })),
@@ -476,6 +523,7 @@ export function EvalForgeStudio() {
           custom_samples: uploadedDataset?.samples ?? null,
           dataset_name: uploadedDataset?.filename ?? null,
         });
+        cacheRuns([runRes]);
       }
       setSuiteProgress(`Completed ${presets.length} suites`);
       await refreshRunsAndHealth();
@@ -492,7 +540,9 @@ export function EvalForgeStudio() {
     setIsRunning(true);
     setActionError(null);
     try {
-      const detail = await fetchRunById(apiBaseUrl, runId);
+      const detail =
+        cachedRunsRef.current[runId] ?? (await fetchRunById(apiBaseUrl, runId));
+      cacheRuns([detail]);
       if (detail.run_type === "sweep") {
         setSweepResult(detail);
         setActiveTab("sweep");
@@ -501,6 +551,7 @@ export function EvalForgeStudio() {
           ? await evaluateCiGate(apiBaseUrl, detail.run_id, {
               ...ciThresholds,
               candidate_id: detail.recommended_candidate_id,
+              run_data: detail,
             })
           : null;
         setDiffBundle({
@@ -807,7 +858,13 @@ export function EvalForgeStudio() {
             onRunSuite={handleRunSuite}
             onRunAllSuites={handleRunAllSuites}
             onInspectRun={handleInspectRun}
-            fetchRunDetail={(runId) => fetchRunById(apiBaseUrl, runId)}
+            fetchRunDetail={async (runId) => {
+              const cached = cachedRunsRef.current[runId];
+              if (cached) return cached;
+              const fetched = await fetchRunById(apiBaseUrl, runId);
+              cacheRuns([fetched]);
+              return fetched;
+            }}
             isRunning={isRunning}
             suiteProgress={suiteProgress}
             backendOnline={Boolean(health)}

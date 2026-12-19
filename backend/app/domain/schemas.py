@@ -285,7 +285,7 @@ class PresetSpec(BaseModel):
 
 
 class CIGateRequest(BaseModel):
-    """Threshold configuration for evaluating a CI/CD quality gate on a stored run."""
+    """Threshold configuration for evaluating a CI/CD quality gate on a stored or inline run."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -293,6 +293,7 @@ class CIGateRequest(BaseModel):
     min_accuracy: float = Field(default=0.75, ge=0.0, le=1.0)
     min_fault_survival_rate: float = Field(default=0.80, ge=0.0, le=1.0)
     max_p95_latency_ms: float = Field(default=2000.0, gt=0.0)
+    run_data: EvalRunResult | SweepRunResult | None = None
 
 
 class CIGateCheck(BaseModel):

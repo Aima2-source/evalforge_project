@@ -138,3 +138,29 @@ def test_sweep_endpoint_and_error_handling() -> None:
 
     missing_run = client.post("/api/v1/runs/missing-id/ci-gate")
     assert missing_run.status_code == 404
+
+
+def test_stateless_ci_gate_accepts_inline_run_data_on_cold_worker() -> None:
+    producer_client = _make_client()
+    eval_res = producer_client.post(
+        "/api/v1/evaluate",
+        json={"num_samples": 6, "seed": 42, "preset_id": "noisy-edge-sensor"},
+    )
+    assert eval_res.status_code == 200
+    eval_body = eval_res.json()
+
+    # Simulate Vercel routing the CI-gate request to a second fresh serverless container.
+    fresh_worker_client = _make_client()
+    stateless_gate = fresh_worker_client.post(
+        f"/api/v1/runs/{eval_body['run_id']}/ci-gate",
+        json={
+            "candidate_id": "kalman-dsp-chain",
+            "min_accuracy": 0.70,
+            "min_fault_survival_rate": 0.80,
+            "max_p95_latency_ms": 1500.0,
+            "run_data": eval_body,
+        },
+    )
+    assert stateless_gate.status_code == 200
+    assert stateless_gate.json()["run_id"] == eval_body["run_id"]
+    assert stateless_gate.json()["passed"] is True

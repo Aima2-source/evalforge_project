@@ -210,11 +210,15 @@ async def post_ci_gate(
     request: Request,
     payload: CIGateRequest | None = Body(default=None),
 ) -> CIGateResponse:
-    """Evaluate release quality thresholds against a stored evaluation or sweep run."""
+    """Evaluate release quality thresholds against a stored or inline evaluation/sweep run."""
+    gate_req = payload or CIGateRequest()
     run = request.app.state.run_store.get(run_id)
+    if run is None and gate_req.run_data is not None:
+        run = gate_req.run_data
+        request.app.state.run_store.save(run)
     if run is None:
         raise HTTPException(status_code=404, detail=f"Run '{run_id}' not found.")
-    return _evaluate_ci_gate(run, payload or CIGateRequest())
+    return _evaluate_ci_gate(run, gate_req)
 
 
 @router.get(

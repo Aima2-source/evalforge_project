@@ -154,6 +154,7 @@ export function TeacherWorkspace({
         ? await evaluateCiGate(apiBaseUrl, run.run_id, {
             ...rubric,
             candidate_id: target,
+            run_data: run,
           })
         : null;
       setReferenceResult({ run, gate });
@@ -172,10 +173,14 @@ export function TeacherWorkspace({
     setIsBusy(true);
     setStatusMessage(null);
     try {
-      const [detail, gate] = await Promise.all([
-        fetchRunById(apiBaseUrl, runId),
-        evaluateCiGate(apiBaseUrl, runId, rubric),
-      ]);
+      const detail =
+        referenceResult?.run.run_id === runId
+          ? referenceResult.run
+          : await fetchRunById(apiBaseUrl, runId);
+      const gate = await evaluateCiGate(apiBaseUrl, runId, {
+        ...rubric,
+        run_data: detail,
+      });
       let acc = 0;
       let surv = 0;
       let p95 = 0;
