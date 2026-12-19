@@ -9,13 +9,16 @@ from app.domain.schemas import (
     CIGateCheck,
     CIGateRequest,
     CIGateResponse,
+    DatasetParseRequest,
     EvalRequest,
     EvalRunResult,
+    ParsedDatasetResponse,
     PresetSpec,
     RunSummary,
     SweepRequest,
     SweepRunResult,
 )
+from app.engine.custom_data import parse_uploaded_dataset
 from app.engine.registry import DEFAULT_PRESETS
 from app.storage.run_store import StoredRun
 
@@ -127,6 +130,19 @@ async def list_candidates(request: Request) -> list[CandidateInfo]:
 async def list_presets() -> list[PresetSpec]:
     """Return built-in fault-injection benchmark presets."""
     return DEFAULT_PRESETS
+
+
+@router.post(
+    "/datasets/parse",
+    response_model=ParsedDatasetResponse,
+    summary="Auto-detect and parse an uploaded CSV or JSON dataset",
+)
+async def parse_dataset(payload: DatasetParseRequest) -> ParsedDatasetResponse:
+    """Parse user-uploaded CSV/JSON/JSONL telemetry into normalized evaluation samples."""
+    try:
+        return parse_uploaded_dataset(filename=payload.filename, content=payload.content)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 @router.post("/evaluate", response_model=EvalRunResult, summary="Run candidate evaluation")

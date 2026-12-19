@@ -128,6 +128,45 @@ class ParetoPoint(BaseModel):
     dominated_by: list[str] = Field(default_factory=list)
 
 
+class CustomSampleInput(BaseModel):
+    """User-supplied custom sample payload parsed from CSV or JSON."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    sample_id: str | None = None
+    signal: list[float | None] = Field(min_length=1, max_length=256)
+    ground_truth_label: SignalLabel | None = None
+    ground_truth_value: float | None = None
+    context_text: str | None = None
+    payload_json: dict[str, Any] = Field(default_factory=dict)
+    metadata: dict[str, Any] = Field(default_factory=dict)
+
+
+class DatasetParseRequest(BaseModel):
+    """Payload containing a raw CSV or JSON/JSONL file uploaded from the UI."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    filename: str = Field(min_length=1, max_length=255)
+    content: str = Field(min_length=1, max_length=2_000_000)
+
+
+class ParsedDatasetResponse(BaseModel):
+    """Summary and normalized sample payloads extracted from an uploaded file."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    filename: str
+    detected_format: Literal["csv", "json", "jsonl"]
+    detected_schema: str
+    sample_count: int = Field(ge=0)
+    nominal_count: int = Field(ge=0)
+    anomaly_count: int = Field(ge=0)
+    normalized: bool = False
+    notes: list[str] = Field(default_factory=list)
+    samples: list[CustomSampleInput] = Field(default_factory=list)
+
+
 class EvalRequest(BaseModel):
     """Request payload for executing a single evaluation run."""
 
@@ -139,6 +178,8 @@ class EvalRequest(BaseModel):
     seed: int = 42
     preset_id: str | None = None
     deadline_ms: float = Field(default=1500.0, gt=0.0)
+    custom_samples: list[CustomSampleInput] | None = Field(default=None, max_length=200)
+    dataset_name: str | None = None
 
 
 class EvalRunResult(BaseModel):
@@ -171,6 +212,8 @@ class SweepRequest(BaseModel):
     deadline_ms: float = Field(default=1500.0, gt=0.0)
     accuracy_threshold: float = Field(default=0.70, ge=0.0, le=1.0)
     survival_threshold: float = Field(default=0.75, ge=0.0, le=1.0)
+    custom_samples: list[CustomSampleInput] | None = Field(default=None, max_length=200)
+    dataset_name: str | None = None
 
     @field_validator("fault_types")
     @classmethod

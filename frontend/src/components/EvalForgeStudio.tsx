@@ -13,6 +13,7 @@ import {
   fetchRuns,
   isLocalhostUrl,
   normalizeApiBaseUrl,
+  parseDataset,
   resolveApiBaseUrl,
   runEvaluate,
   runSweep,
@@ -34,11 +35,13 @@ import type {
   FaultStateMap,
   FaultType,
   HealthResponse,
+  ParsedDatasetResponse,
   PresetSpec,
   RunSummary,
   SweepRunResult,
 } from "@/lib/types";
 import { ArchitectWorkspace } from "./ArchitectWorkspace";
+import { CustomDatasetBar } from "./CustomDatasetBar";
 import { DiffInspector } from "./DiffInspector";
 import { FluidSignalRibbon } from "./FluidSignalRibbon";
 import { LoginGate } from "./LoginGate";
@@ -145,6 +148,12 @@ export function EvalForgeStudio() {
   const [suiteProgress, setSuiteProgress] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
 
+  // User-uploaded custom CSV / JSON dataset state (shared across all workspaces)
+  const [uploadedDataset, setUploadedDataset] =
+    useState<ParsedDatasetResponse | null>(null);
+  const [isParsingDataset, setIsParsingDataset] = useState<boolean>(false);
+  const [datasetError, setDatasetError] = useState<string | null>(null);
+
   useEffect(() => {
     const runtimeDefault = resolveApiBaseUrl();
     const savedRaw = window.localStorage.getItem(API_URL_STORAGE_KEY);
@@ -222,6 +231,34 @@ export function EvalForgeStudio() {
     setApiBaseUrl(normalized);
   };
 
+  const handleUploadDatasetFile = async (file: File) => {
+    setIsParsingDataset(true);
+    setDatasetError(null);
+    try {
+      if (file.size > 1_800_000) {
+        throw new Error("File is too large (max ~1.8 MB for serverless upload).");
+      }
+      const content = await file.text();
+      const parsed = await parseDataset(apiBaseUrl, {
+        filename: file.name,
+        content,
+      });
+      setUploadedDataset(parsed);
+      setNumSamples(parsed.sample_count);
+    } catch (err) {
+      setDatasetError(
+        err instanceof Error ? err.message : "Could not parse uploaded file."
+      );
+    } finally {
+      setIsParsingDataset(false);
+    }
+  };
+
+  const handleClearDataset = () => {
+    setUploadedDataset(null);
+    setDatasetError(null);
+  };
+
   const handleToggleCandidate = (id: string) => {
     setSelectedCandidateIds((prev) =>
       prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
@@ -277,9 +314,14 @@ export function EvalForgeStudio() {
         const faultsToRun = presetOverride
           ? presetOverride.faults.map((f) => ({ ...f, seed }))
           : buildFaultConfigsFromState(faultState, seed);
-        const samplesToRun = presetOverride
-          ? presetOverride.recommended_num_samples
-          : numSamples;
+        const samplesToRun = uploadedDataset
+          ? uploadedDataset.sample_count
+          : presetOverride
+            ? presetOverride.recommended_num_samples
+            : numSamples;
+
+        const customSamples = uploadedDataset?.samples ?? null;
+        const customName = uploadedDataset?.filename ?? null;
 
         const basePromise = withBaseline
           ? runEvaluate(apiBaseUrl, {
@@ -288,6 +330,8 @@ export function EvalForgeStudio() {
               num_samples: samplesToRun,
               seed,
               deadline_ms: deadlineMs,
+              custom_samples: customSamples,
+              dataset_name: customName,
             })
           : Promise.resolve(null);
 
@@ -298,6 +342,8 @@ export function EvalForgeStudio() {
           seed,
           preset_id: faultsToRun.length === 0 ? activePresetId : null,
           deadline_ms: deadlineMs,
+          custom_samples: customSamples,
+          dataset_name: customName,
         });
 
         const [baselineRes, faultRes] = await Promise.all([
@@ -347,6 +393,7 @@ export function EvalForgeStudio() {
       ciThresholds,
       refreshRunsAndHealth,
       session?.role,
+      uploadedDataset,
     ]
   );
 
@@ -384,11 +431,13 @@ export function EvalForgeStudio() {
           selectedCandidateIds.length > 0 ? selectedCandidateIds : null,
         fault_types: params.faultTypes,
         severities: params.severities,
-        num_samples: params.numSamples,
+        num_samples: uploadedDataset ? uploadedDataset.sample_count : params.numSamples,
         seed,
         deadline_ms: deadlineMs,
         accuracy_threshold: params.accuracyThreshold,
         survival_threshold: params.survivalThreshold,
+        custom_samples: uploadedDataset?.samples ?? null,
+        dataset_name: uploadedDataset?.filename ?? null,
       });
       setSweepResult(result);
       await refreshRunsAndHealth();
@@ -417,10 +466,14 @@ export function EvalForgeStudio() {
           candidate_ids:
             selectedCandidateIds.length > 0 ? selectedCandidateIds : null,
           faults: preset.faults.map((f) => ({ ...f, seed })),
-          num_samples: preset.recommended_num_samples,
+          num_samples: uploadedDataset
+            ? uploadedDataset.sample_count
+            : preset.recommended_num_samples,
           seed,
           preset_id: preset.preset_id,
           deadline_ms: deadlineMs,
+          custom_samples: uploadedDataset?.samples ?? null,
+          dataset_name: uploadedDataset?.filename ?? null,
         });
       }
       setSuiteProgress(`Completed ${presets.length} suites`);
@@ -572,6 +625,17 @@ export function EvalForgeStudio() {
         </div>
       )}
 
+      {/* Shared Custom CSV/JSON File Upload Strip (available across all roles & tabs) */}
+      <CustomDatasetBar
+        uploadedDataset={uploadedDataset}
+        isParsing={isParsingDataset}
+        parseError={datasetError}
+        backendOnline={Boolean(health)}
+        onUploadFile={handleUploadDatasetFile}
+        onClearDataset={handleClearDataset}
+        onDismissError={() => setDatasetError(null)}
+      />
+
       {/* Role-Adaptive Active View */}
       <div className="flex flex-1 flex-col lg:flex-row">
         {activeTab === "student_lab" && (
@@ -604,6 +668,7 @@ export function EvalForgeStudio() {
             isRunningGate={isRunningGate}
             backendOnline={Boolean(health)}
             swarmPulseKey={swarmPulseKey}
+            uploadedDataset={uploadedDataset}
           />
         )}
 
@@ -619,6 +684,7 @@ export function EvalForgeStudio() {
             onRefreshRuns={refreshRunsAndHealth}
             onInspectRun={handleInspectRun}
             backendOnline={Boolean(health)}
+            uploadedDataset={uploadedDataset}
           />
         )}
 
@@ -663,6 +729,7 @@ export function EvalForgeStudio() {
               onRunFaultOnly={() => void executeDiffEval(false)}
               isRunning={isRunning}
               backendOnline={Boolean(health)}
+              uploadedDataset={uploadedDataset}
             />
             <div className="relative flex flex-1 flex-col overflow-y-auto">
               <FluidSignalRibbon

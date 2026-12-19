@@ -79,6 +79,33 @@ export interface ParetoPoint {
   dominated_by: string[];
 }
 
+export interface CustomSampleInput {
+  sample_id?: string | null;
+  signal: (number | null)[];
+  ground_truth_label?: SignalLabel | null;
+  ground_truth_value?: number | null;
+  context_text?: string | null;
+  payload_json?: Record<string, unknown>;
+  metadata?: Record<string, unknown>;
+}
+
+export interface DatasetParseRequest {
+  filename: string;
+  content: string;
+}
+
+export interface ParsedDatasetResponse {
+  filename: string;
+  detected_format: "csv" | "json" | "jsonl";
+  detected_schema: string;
+  sample_count: number;
+  nominal_count: number;
+  anomaly_count: number;
+  normalized: boolean;
+  notes: string[];
+  samples: CustomSampleInput[];
+}
+
 export interface EvalRequest {
   candidate_ids?: string[] | null;
   faults: FaultConfig[];
@@ -86,6 +113,8 @@ export interface EvalRequest {
   seed: number;
   preset_id?: string | null;
   deadline_ms: number;
+  custom_samples?: CustomSampleInput[] | null;
+  dataset_name?: string | null;
 }
 
 export interface EvalRunResult {
@@ -110,6 +139,8 @@ export interface SweepRequest {
   deadline_ms: number;
   accuracy_threshold: number;
   survival_threshold: number;
+  custom_samples?: CustomSampleInput[] | null;
+  dataset_name?: string | null;
 }
 
 export interface SweepPoint {

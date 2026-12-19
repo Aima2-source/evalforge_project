@@ -116,7 +116,11 @@ export function buildPreviewSignal(
   seed: number,
   sampleIndex: number,
   faults: FaultConfig[],
-  customSignalOverride?: number[] | null
+  customSignalOverride?: number[] | null,
+  uploadedSample?: {
+    signal: (number | null)[];
+    ground_truth_label?: "nominal" | "anomaly" | null;
+  } | null
 ): {
   clean: number[];
   faulted: (number | null)[];
@@ -124,7 +128,16 @@ export function buildPreviewSignal(
   delayMs: number;
   corruptedSchema: boolean;
 } {
-  const isAnomaly = sampleIndex % 2 === 1;
+  const uploadedNums =
+    uploadedSample?.signal
+      ?.map((v) => (typeof v === "number" ? v : null))
+      .filter((v): v is number => v !== null) ?? null;
+
+  const isAnomaly =
+    uploadedSample?.ground_truth_label !== undefined &&
+    uploadedSample?.ground_truth_label !== null
+      ? uploadedSample.ground_truth_label === "anomaly"
+      : sampleIndex % 2 === 1;
   const pseudo = (idx: number, salt: number) => {
     const raw = Math.sin((seed + 11) * 12.9898 + sampleIndex * 78.233 + idx * 43.17 + salt * 19.3) * 43758.5453;
     return raw - Math.floor(raw);
@@ -133,14 +146,16 @@ export function buildPreviewSignal(
   const clean: number[] =
     customSignalOverride && customSignalOverride.length >= 4
       ? customSignalOverride
-      : Array.from({ length: 16 }, (_, idx) => {
-          const jitter = (pseudo(idx, 1) - 0.5) * 0.14;
-          if (!isAnomaly) {
-            return Number((1.0 + jitter).toFixed(3));
-          }
-          const level = idx < 5 && sampleIndex % 4 === 3 ? 1.0 : 3.15;
-          return Number((level + jitter).toFixed(3));
-        });
+      : uploadedNums && uploadedNums.length >= 1
+        ? uploadedNums
+        : Array.from({ length: 16 }, (_, idx) => {
+            const jitter = (pseudo(idx, 1) - 0.5) * 0.14;
+            if (!isAnomaly) {
+              return Number((1.0 + jitter).toFixed(3));
+            }
+            const level = idx < 5 && sampleIndex % 4 === 3 ? 1.0 : 3.15;
+            return Number((level + jitter).toFixed(3));
+          });
 
   let faulted: (number | null)[] = [...clean];
   let delayMs = 0;
@@ -340,4 +355,53 @@ export function exportRunAsCsv(run: StoredRun) {
   }
 
   triggerDownload(`evalforge-${run.run_id}.csv`, rows.join("\n"), "text/csv");
+}
+
+export function downloadSampleCsvTemplate() {
+  const csv = [
+    "timestamp,reading,label",
+    "t-01,1.02,nominal",
+    "t-02,0.98,nominal",
+    "t-03,1.05,nominal",
+    "t-04,0.97,nominal",
+    "t-05,1.01,nominal",
+    "t-06,0.99,nominal",
+    "t-07,2.95,anomaly",
+    "t-08,3.12,anomaly",
+    "t-09,3.08,anomaly",
+    "t-10,2.88,anomaly",
+  ].join("\n");
+  triggerDownload("evalforge-sample-sensor.csv", csv, "text/csv");
+}
+
+export function downloadSampleJsonTemplate() {
+  const json = JSON.stringify(
+    {
+      samples: [
+        {
+          sample_id: "sensor-01",
+          signal: [1.01, 0.99, 1.03, 0.98, 1.02],
+          label: "nominal",
+        },
+        {
+          sample_id: "sensor-02",
+          signal: [0.97, 1.02, 1.0, 0.99, 1.01],
+          label: "nominal",
+        },
+        {
+          sample_id: "sensor-03",
+          signal: [1.0, 1.04, 2.85, 3.1, 3.06],
+          label: "anomaly",
+        },
+        {
+          sample_id: "sensor-04",
+          signal: [2.95, 3.15, 3.09, 3.18, 3.12],
+          label: "anomaly",
+        },
+      ],
+    },
+    null,
+    2
+  );
+  triggerDownload("evalforge-sample-records.json", json, "application/json");
 }

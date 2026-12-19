@@ -25,6 +25,7 @@ import type {
   EvalRunResult,
   FaultStateMap,
   FaultType,
+  ParsedDatasetResponse,
   RunSummary,
 } from "@/lib/types";
 
@@ -39,6 +40,7 @@ interface TeacherWorkspaceProps {
   onRefreshRuns: () => Promise<void>;
   onInspectRun: (runId: string) => Promise<void>;
   backendOnline: boolean;
+  uploadedDataset?: ParsedDatasetResponse | null;
 }
 
 interface GradedEntry {
@@ -71,6 +73,7 @@ export function TeacherWorkspace({
   onRefreshRuns,
   onInspectRun,
   backendOnline,
+  uploadedDataset,
 }: TeacherWorkspaceProps) {
   const [code, setCode] = useState("LAB 04");
   const [title, setTitle] = useState("Adversarial Telemetry Triage");
@@ -140,9 +143,11 @@ export function TeacherWorkspace({
       const run = await runEvaluate(apiBaseUrl, {
         candidate_ids: candidates.map((c) => c.candidate_id),
         faults,
-        num_samples: numSamples,
+        num_samples: uploadedDataset?.sample_count ?? numSamples,
         seed,
         deadline_ms: deadlineMs,
+        custom_samples: uploadedDataset?.samples ?? null,
+        dataset_name: uploadedDataset?.filename ?? null,
       });
       const target = run.recommended_candidate_id ?? run.candidate_metrics[0]?.candidate_id;
       const gate = target

@@ -20,6 +20,7 @@ from app.domain.schemas import (
     SweepRequest,
     SweepRunResult,
 )
+from app.engine.custom_data import custom_inputs_to_eval_samples
 from app.engine.injectors import apply_faults, generate_eval_samples
 from app.engine.pareto import (
     compute_pareto_frontier,
@@ -111,8 +112,12 @@ class EvalRunner:
         num_samples: int,
         seed: int,
         deadline_ms: float,
+        custom_samples: list[EvalSample] | None = None,
     ) -> list[CandidateMetrics]:
-        clean_samples = generate_eval_samples(num_samples=num_samples, seed=seed)
+        if custom_samples:
+            clean_samples = [s.model_copy(deep=True) for s in custom_samples]
+        else:
+            clean_samples = generate_eval_samples(num_samples=num_samples, seed=seed)
         faulted_samples = apply_faults(clean_samples, faults)
 
         metrics_list: list[CandidateMetrics] = []
@@ -142,12 +147,25 @@ class EvalRunner:
                 f.model_copy(update={"seed": request.seed}) for f in preset.faults
             ]
 
+        resolved_custom = (
+            custom_inputs_to_eval_samples(
+                request.custom_samples,
+                dataset_name=request.dataset_name,
+            )
+            if request.custom_samples
+            else None
+        )
+        effective_num_samples = (
+            len(resolved_custom) if resolved_custom else request.num_samples
+        )
+
         metrics_list = await self._evaluate_candidates_on_faults(
             candidates=candidates,
             faults=faults,
-            num_samples=request.num_samples,
+            num_samples=effective_num_samples,
             seed=request.seed,
             deadline_ms=request.deadline_ms,
+            custom_samples=resolved_custom,
         )
         frontier = compute_pareto_frontier(metrics_list)
         recommended_id = pick_recommended_candidate(metrics_list, frontier)
@@ -157,13 +175,18 @@ class EvalRunner:
             created_at=datetime.now(timezone.utc),
             seed=request.seed,
             faults=faults,
-            num_samples=request.num_samples,
+            num_samples=effective_num_samples,
             candidate_metrics=metrics_list,
             pareto_frontier=frontier,
             recommended_candidate_id=recommended_id,
             metadata={
                 "preset_id": request.preset_id,
                 "deadline_ms": request.deadline_ms,
+                "dataset_source": (
+                    request.dataset_name
+                    or ("custom_upload" if resolved_custom else "synthetic")
+                ),
+                "custom_sample_count": len(resolved_custom) if resolved_custom else 0,
             },
         )
         if self._run_store is not None:
@@ -174,6 +197,17 @@ class EvalRunner:
         """Sweep fault severities (e.g., [0.0, 0.15, 0.35, 0.60, 0.80]) and compute breaking points."""
         candidates = self._registry.get_many(request.candidate_ids)
         ordered_severities = sorted(request.severities)
+        resolved_custom = (
+            custom_inputs_to_eval_samples(
+                request.custom_samples,
+                dataset_name=request.dataset_name,
+            )
+            if request.custom_samples
+            else None
+        )
+        effective_num_samples = (
+            len(resolved_custom) if resolved_custom else request.num_samples
+        )
 
         points: list[SweepPoint] = []
         per_candidate_history: dict[str, list[tuple[float, CandidateMetrics]]] = defaultdict(list)
@@ -186,9 +220,10 @@ class EvalRunner:
             metrics_list = await self._evaluate_candidates_on_faults(
                 candidates=candidates,
                 faults=faults,
-                num_samples=request.num_samples,
+                num_samples=effective_num_samples,
                 seed=request.seed,
                 deadline_ms=request.deadline_ms,
+                custom_samples=resolved_custom,
             )
             frontier = compute_pareto_frontier(metrics_list)
             points.append(
@@ -222,10 +257,14 @@ class EvalRunner:
             overall_pareto_frontier=overall_frontier,
             recommended_candidate_id=recommended_id,
             metadata={
-                "num_samples": request.num_samples,
+                "num_samples": effective_num_samples,
                 "deadline_ms": request.deadline_ms,
                 "accuracy_threshold": request.accuracy_threshold,
                 "survival_threshold": request.survival_threshold,
+                "dataset_source": (
+                    request.dataset_name
+                    or ("custom_upload" if resolved_custom else "synthetic")
+                ),
             },
         )
         if self._run_store is not None:

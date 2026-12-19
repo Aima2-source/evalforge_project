@@ -2,9 +2,11 @@ import type {
   CandidateInfo,
   CIGateRequest,
   CIGateResponse,
+  DatasetParseRequest,
   EvalRequest,
   EvalRunResult,
   HealthResponse,
+  ParsedDatasetResponse,
   PresetSpec,
   RunSummary,
   StoredRun,
@@ -128,6 +130,16 @@ export function fetchCandidates(baseUrl: string): Promise<CandidateInfo[]> {
 
 export function fetchPresets(baseUrl: string): Promise<PresetSpec[]> {
   return requestJson<PresetSpec[]>(baseUrl, "/presets");
+}
+
+export function parseDataset(
+  baseUrl: string,
+  payload: DatasetParseRequest
+): Promise<ParsedDatasetResponse> {
+  return requestJson<ParsedDatasetResponse>(baseUrl, "/datasets/parse", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
 }
 
 export function runEvaluate(

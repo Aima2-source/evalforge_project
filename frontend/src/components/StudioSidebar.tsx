@@ -22,6 +22,7 @@ import type {
   CIGateRequest,
   FaultStateMap,
   FaultType,
+  ParsedDatasetResponse,
   PresetSpec,
 } from "@/lib/types";
 
@@ -47,6 +48,7 @@ interface StudioSidebarProps {
   onRunFaultOnly: () => void;
   isRunning: boolean;
   backendOnline: boolean;
+  uploadedDataset?: ParsedDatasetResponse | null;
 }
 
 const FAULT_ORDER: FaultType[] = [
@@ -78,6 +80,7 @@ export function StudioSidebar({
   onRunFaultOnly,
   isRunning,
   backendOnline,
+  uploadedDataset,
 }: StudioSidebarProps) {
   const [studioTab, setStudioTab] = useState<"waveform" | "prompt" | "assertions">("waveform");
   const [previewSampleIdx, setPreviewSampleIdx] = useState<number>(1);
@@ -101,15 +104,23 @@ export function StudioSidebar({
     [faultState, seed]
   );
 
+  const effectiveSampleCount = uploadedDataset?.samples.length ?? numSamples;
+  const clampedSampleIdx = Math.min(
+    previewSampleIdx,
+    Math.max(0, effectiveSampleCount - 1)
+  );
+  const activeUploadedSample = uploadedDataset?.samples[clampedSampleIdx] ?? null;
+
   const preview = useMemo(
     () =>
       buildPreviewSignal(
         seed,
-        Math.min(previewSampleIdx, Math.max(0, numSamples - 1)),
+        clampedSampleIdx,
         activeFaultConfigs,
-        customSignalOverride
+        customSignalOverride,
+        activeUploadedSample
       ),
-    [seed, previewSampleIdx, numSamples, activeFaultConfigs, customSignalOverride]
+    [seed, clampedSampleIdx, activeFaultConfigs, customSignalOverride, activeUploadedSample]
   );
 
   const previewSvg = useMemo(() => {
@@ -290,19 +301,20 @@ export function StudioSidebar({
           <div className="mb-3 grid grid-cols-3 gap-2">
             <div>
               <label className="mb-1 block font-mono text-[10px] uppercase text-[#57534E]">
-                Samples
+                {uploadedDataset ? "File Rows" : "Samples"}
               </label>
               <input
                 type="number"
                 min={1}
                 max={200}
-                value={numSamples}
+                disabled={Boolean(uploadedDataset)}
+                value={effectiveSampleCount}
                 onChange={(e) =>
                   onNumSamplesChange(
                     Math.max(1, Math.min(200, Number(e.target.value) || 12))
                   )
                 }
-                className="w-full border border-[#DCD4C8] bg-[#F5F1EB] px-2 py-1 font-mono text-xs text-[#1C1917] focus:border-[#1E4D3B] focus:outline-none"
+                className="w-full border border-[#DCD4C8] bg-[#F5F1EB] px-2 py-1 font-mono text-xs text-[#1C1917] focus:border-[#1E4D3B] focus:outline-none disabled:opacity-65"
               />
             </div>
             <div>
@@ -368,7 +380,9 @@ export function StudioSidebar({
               <div className="p-2.5">
                 <div className="mb-1.5 flex items-center justify-between">
                   <span className="font-mono text-[10px] text-[#57534E]">
-                    sample-{String(Math.min(previewSampleIdx, numSamples - 1)).padStart(3, "0")} ·{" "}
+                    {activeUploadedSample?.sample_id ??
+                      `sample-${String(clampedSampleIdx).padStart(3, "0")}`}{" "}
+                    ·{" "}
                     <span
                       className={
                         preview.label === "anomaly"
@@ -392,7 +406,7 @@ export function StudioSidebar({
                     <button
                       type="button"
                       onClick={() =>
-                        setPreviewSampleIdx((i) => Math.min(numSamples - 1, i + 1))
+                        setPreviewSampleIdx((i) => Math.min(effectiveSampleCount - 1, i + 1))
                       }
                       className="border border-[#DCD4C8] bg-[#FAF8F5] px-1.5 py-0.5 hover:border-[#1E4D3B]"
                     >
